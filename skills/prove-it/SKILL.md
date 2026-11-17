@@ -1,6 +1,6 @@
 ---
 name: prove-it
-description: Send the user proof of your work (screenshots, screen recordings, SVGs, logs, test output, code) or suggestions for them to choose from, through their Prove It inbox, and wait for their answer. Use it to send the user suggestions whenever you have options or ideas for them, such as designs, names, copy or approaches, instead of choosing yourself or listing them in chat. Use it when fixing a bug, where you must prove the bug exists and get approval before fixing it, then prove the fix. Use it after building a feature to prove it works, and whenever the user asks you to prove something or send suggestions.
+description: Send the user proof or suggestions through their Prove It inbox and wait for their answer. Use it to prove a bug exists before fixing it, to prove a fix or feature works, and to send suggestions (designs, names, approaches) for the user to pick from.
 ---
 
 # Prove It
