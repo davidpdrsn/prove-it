@@ -4,6 +4,8 @@ app_name := "Prove It"
 bundle_id := "com.davidpdrsn.prove-it"
 app_dir := env("PROVE_IT_APP_DIR", home_directory() / "Applications")
 bin_dir := env("PROVE_IT_BIN_DIR", home_directory() / ".local/bin")
+# pi loads skills from here. See nix/home/pi-agent.nix in ~/config.
+skill_dir := env("PROVE_IT_SKILL_DIR", home_directory() / "config/agents/skills/prove-it")
 bundle := ".build/" + app_name + ".app"
 lsregister := "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
@@ -56,7 +58,7 @@ bundle: build
     codesign --force --sign - "{{ bundle }}"
     echo "Built {{ bundle }}"
 
-# Install the app to ~/Applications and the CLI to ~/.local/bin. Restarts the app if it's running.
+# Install the app, the CLI and the agent skill. Restarts the app if it's running.
 install: bundle
     #!/usr/bin/env bash
     set -euo pipefail
@@ -84,6 +86,9 @@ install: bundle
     "{{ lsregister }}" -u "{{ bundle }}" 2>/dev/null || true
     "{{ lsregister }}" -f "$app"
     install -m 755 "$bin/prove-it" "{{ bin_dir }}/prove-it"
+    # Write the skill with the installed CLI so it always matches that binary.
+    mkdir -p "{{ skill_dir }}"
+    "{{ bin_dir }}/prove-it" skill > "{{ skill_dir }}/SKILL.md"
 
     if $was_running; then
       open -g "$app"
@@ -91,15 +96,15 @@ install: bundle
     fi
     echo "Installed $app"
     echo "Installed {{ bin_dir }}/prove-it"
+    echo "Installed {{ skill_dir }}/SKILL.md"
     case ":$PATH:" in
       *":{{ bin_dir }}:"*) ;;
       *) echo "note: {{ bin_dir }} isn't on your PATH" ;;
     esac
-    echo "Install the agent skill with: prove-it skill > ~/.claude/skills/prove-it/SKILL.md"
 
-# Remove the installed app and CLI. Keeps the inbox data.
+# Remove the installed app, CLI and skill. Keeps the inbox data.
 uninstall:
-    rm -rf "{{ app_dir }}/{{ app_name }}.app" "{{ bin_dir }}/prove-it"
+    rm -rf "{{ app_dir }}/{{ app_name }}.app" "{{ bin_dir }}/prove-it" "{{ skill_dir }}"
 
 # Send sample items to the inbox to try the app
 demo:

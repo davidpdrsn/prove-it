@@ -170,10 +170,12 @@ struct Skill: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Print an agent skill (SKILL.md) that explains how to use this CLI.",
         discussion: """
-        Install it for an agent, for example:
+        Install it in an agent's skills directory, for example:
 
-          mkdir -p ~/.claude/skills/prove-it
-          prove-it skill > ~/.claude/skills/prove-it/SKILL.md
+          mkdir -p <skills-dir>/prove-it
+          prove-it skill > <skills-dir>/prove-it/SKILL.md
+
+        `just install` in the prove-it repo does this for ~/config/agents/skills.
         """
     )
 
