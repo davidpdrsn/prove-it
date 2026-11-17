@@ -2,6 +2,17 @@ import AppKit
 import SwiftUI
 
 @main
+enum Main {
+    @MainActor
+    static func main() {
+        if CommandLine.arguments.contains("--harness") {
+            Harness.run()
+        } else {
+            ProveItApp.main()
+        }
+    }
+}
+
 struct ProveItApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = InboxModel()

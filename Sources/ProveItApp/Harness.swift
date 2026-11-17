@@ -1,0 +1,367 @@
+import AppKit
+import ProveItCore
+import SwiftUI
+
+/// Drives the real UI from a script, for `just ui-test`.
+///
+///     PROVE_IT_HOME=<scratch> ProveIt --harness <script> --out <dir>
+///
+/// The process never becomes the active app and its window is far off
+/// screen, so it can't take the keyboard or show anything to the user. Key
+/// presses go to the same handler as real ones. Snapshots are rendered from
+/// the view hierarchy, not captured from the screen.
+///
+/// Script lines, `#` starts a comment:
+///
+///     key l l esc space     press keys, words like `esc` and `space` name keys
+///     type some text        type into the focused text field
+///     snap 01-name          write <out>/01-name.png
+///     wait 0.5              let the UI settle
+///     state                 print the selection, focus and folding
+///     expect title <text>   the selected review's title
+///     expect item <n>       the item on screen, from 1
+///     expect editing yes|no whether a text field has the keyboard
+///     expect reviewed-expanded yes|no
+///     expect help yes|no
+///     expect playing yes|no
+///     expect item-comment <text>
+///     expect comment <text>
+///     expect response <title>: <status> [choice]
+@MainActor
+enum Harness {
+    static func run() -> Never {
+        guard let scriptPath = argument(after: "--harness"), let outPath = argument(after: "--out") else {
+            fail("usage: ProveIt --harness <script> --out <dir>")
+        }
+        guard let home = ProcessInfo.processInfo.environment["PROVE_IT_HOME"], !home.isEmpty else {
+            fail("Set PROVE_IT_HOME to a scratch inbox. The harness never uses the real one.")
+        }
+        guard let script = try? String(contentsOfFile: scriptPath, encoding: .utf8) else {
+            fail("Can't read \(scriptPath)")
+        }
+
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        app.finishLaunching()
+
+        let model = InboxModel(inbox: Inbox(root: URL(fileURLWithPath: home, isDirectory: true)))
+        let window = HarnessWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1400, height: 820),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = NSHostingView(rootView: ContentView().environment(model))
+        // Snapshots draw the sidebar without its glass. Its text is only
+        // legible in the light appearance.
+        window.appearance = NSAppearance(named: .aqua)
+        // Never ordered front, so the window server never shows it. Transparent
+        // and far off screen in case anything orders it in anyway.
+        window.alphaValue = 0
+        window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+        // Do what activating the app does: the window becomes key and the
+        // first text field that accepts the keyboard gets it.
+        window.becomeKey()
+        spin(0.5)
+        focusFirstTextField(in: window)
+        spin(0.5)
+
+        let out = URL(fileURLWithPath: outPath, isDirectory: true)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        var runner = Runner(model: model, window: window, out: out)
+        for (number, rawLine) in script.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            runner.execute(line, lineNumber: number + 1)
+        }
+        print(runner.failures == 0 ? "ok: \(runner.checks) checks passed" : "FAILED: \(runner.failures) of \(runner.checks) checks")
+        exit(runner.failures == 0 ? 0 : 1)
+    }
+
+    static func spin(_ seconds: Double) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+        ensureNothingOnScreen()
+    }
+
+    private static func argument(after flag: String) -> String? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
+
+    static func fail(_ message: String) -> Never {
+        FileHandle.standardError.write(Data("harness: \(message)\n".utf8))
+        exit(2)
+    }
+}
+
+/// The harness app is never active, so no window is key and SwiftUI won't
+/// move focus. This window says it is key anyway.
+private final class HarnessWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
+
+    // Never let AppKit move the window back onto a screen.
+    override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
+        frameRect
+    }
+
+    override func orderFront(_: Any?) {}
+    override func makeKeyAndOrderFront(_: Any?) {}
+    override func orderFrontRegardless() {}
+
+    // Hold sheets instead of showing them. Snapshots render them separately.
+    private var heldSheet: NSWindow?
+
+    override var attachedSheet: NSWindow? { heldSheet }
+
+    override func beginSheet(_ sheet: NSWindow, completionHandler _: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        sheet.alphaValue = 0
+        heldSheet = sheet
+    }
+
+    override func endSheet(_ sheet: NSWindow) {
+        if sheet === heldSheet { heldSheet = nil }
+    }
+
+    override func endSheet(_ sheet: NSWindow, returnCode _: NSApplication.ModalResponse) {
+        endSheet(sheet)
+    }
+}
+
+/// Gives the keyboard to the first text field that accepts it, the way macOS
+/// does when a window becomes key with nothing focused.
+@MainActor
+private func focusFirstTextField(in window: NSWindow) {
+    func first(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable, field.acceptsFirstResponder { return field }
+        for subview in view.subviews {
+            if let field = first(in: subview) { return field }
+        }
+        return nil
+    }
+    if let root = window.contentView, let field = first(in: root) {
+        window.makeFirstResponder(field)
+    }
+}
+
+/// Exits if any harness window reached the screen, so a bug in the harness
+/// can't leave a window in front of the user.
+@MainActor
+private func ensureNothingOnScreen() {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let ours = windows.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == getpid() }
+    guard ours.isEmpty else {
+        NSApp.windows.forEach { $0.orderOut(nil) }
+        Harness.fail("a window appeared on screen, stopping")
+    }
+}
+
+@MainActor
+private struct Runner {
+    let model: InboxModel
+    let window: NSWindow
+    let out: URL
+    var checks = 0
+    var failures = 0
+
+    mutating func execute(_ line: String, lineNumber: Int) {
+        let (command, rest) = split(line)
+        switch command {
+        case "key":
+            for token in rest.split(separator: " ") { press(String(token), lineNumber: lineNumber) }
+        case "type":
+            guard let textView = window.firstResponder as? NSTextView, textView.isEditable else {
+                report(false, lineNumber, "type: no text field has the keyboard")
+                return
+            }
+            textView.insertText(rest, replacementRange: textView.selectedRange())
+            Harness.spin(0.2)
+        case "snap":
+            snap(rest)
+        case "state":
+            print("state: \(state)")
+        case "wait":
+            Harness.spin(Double(rest) ?? 0.5)
+        case "expect":
+            expect(rest, lineNumber: lineNumber)
+        default:
+            Harness.fail("line \(lineNumber): unknown command \(command)")
+        }
+    }
+
+    private func split(_ line: String) -> (String, String) {
+        guard let space = line.firstIndex(of: " ") else { return (line, "") }
+        return (String(line[..<space]), String(line[line.index(after: space)...]).trimmingCharacters(in: .whitespaces))
+    }
+
+    private mutating func press(_ token: String, lineNumber: Int) {
+        let stroke = switch token {
+        case "esc": KeyStroke(characters: "\u{1b}", keyCode: KeyStroke.escapeKeyCode, modifiers: [])
+        case "space": KeyStroke(characters: " ", keyCode: 49, modifiers: [])
+        case "?": KeyStroke(characters: "?", keyCode: 44, modifiers: .shift)
+        default: KeyStroke(characters: token, keyCode: 0, modifiers: [])
+        }
+        if !model.handle(stroke, in: window) {
+            // Not a shortcut. A real key press would reach the focused view.
+            if let textView = window.firstResponder as? NSTextView, textView.isEditable {
+                textView.insertText(stroke.characters, replacementRange: textView.selectedRange())
+            } else {
+                report(false, lineNumber, "key \(token) did nothing")
+            }
+        }
+        Harness.spin(0.25)
+    }
+
+    private func snap(_ name: String) {
+        Harness.spin(0.3)
+        render(window, to: out.appending(path: "\(name).png"))
+        // SwiftUI doesn't present sheets on a window that was never shown, so
+        // render the help view by itself.
+        if model.showsHelp {
+            let help = NSHostingView(rootView: KeyboardHelpView().environment(model))
+            help.appearance = NSAppearance(named: .aqua)
+            help.frame = NSRect(origin: .zero, size: help.fittingSize)
+            help.layoutSubtreeIfNeeded()
+            if let rep = help.bitmapImageRepForCachingDisplay(in: help.bounds) {
+                help.cacheDisplay(in: help.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: out.appending(path: "\(name)-help.png"))
+            }
+        }
+        print("snap \(name): \(state)")
+    }
+
+    /// Renders the window's layer tree. `cacheDisplay` leaves out layer-backed
+    /// content such as the sidebar rows.
+    private func render(_ window: NSWindow, to url: URL) {
+        guard let view = window.contentView?.superview ?? window.contentView else { return }
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        let scale = 2.0
+        let size = view.bounds.size
+        guard let layer = view.layer,
+              let rep = NSBitmapImageRep(
+                  bitmapDataPlanes: nil,
+                  pixelsWide: Int(size.width * scale),
+                  pixelsHigh: Int(size.height * scale),
+                  bitsPerSample: 8,
+                  samplesPerPixel: 4,
+                  hasAlpha: true,
+                  isPlanar: false,
+                  colorSpaceName: .deviceRGB,
+                  bytesPerRow: 0,
+                  bitsPerPixel: 0
+              ),
+              let context = NSGraphicsContext(bitmapImageRep: rep)
+        else { return }
+        let cg = context.cgContext
+        // Window background first, since the sidebar material is see-through.
+        cg.setFillColor(NSColor.windowBackgroundColor.cgColor)
+        cg.fill(CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale))
+        cg.scaleBy(x: scale, y: scale)
+        if layer.isGeometryFlipped || view.isFlipped {
+            cg.translateBy(x: 0, y: size.height)
+            cg.scaleBy(x: 1, y: -1)
+        }
+        layer.render(in: cg)
+        // The window server draws Liquid Glass and what's inside it, such as
+        // the sidebar. Draw the sidebar's outline view in place instead.
+        if #available(macOS 26, *) {
+            for glass in subviews(of: view, ofType: NSGlassEffectView.self) {
+                cg.setFillColor(NSColor(white: 0.95, alpha: 1).cgColor)
+                cg.fill(glass.convert(glass.bounds, to: view))
+                for outline in subviews(of: glass, ofType: NSOutlineView.self) {
+                    draw(outline, into: cg, root: view)
+                }
+            }
+        }
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// Draws the visible part of an outline view, with a plain highlight for
+    /// the selected rows. The real highlight is a material that only the
+    /// window server can draw.
+    private func draw(_ outline: NSOutlineView, into cg: CGContext, root: NSView) {
+        let visible = outline.visibleRect
+        for row in outline.selectedRowIndexes {
+            let rect = outline.rect(ofRow: row).intersection(visible).insetBy(dx: 10, dy: 1)
+            cg.setFillColor(NSColor.controlAccentColor.withAlphaComponent(0.25).cgColor)
+            cg.addPath(CGPath(roundedRect: outline.convert(rect, to: root), cornerWidth: 8, cornerHeight: 8, transform: nil))
+            cg.fillPath()
+        }
+        let style = outline.selectionHighlightStyle
+        outline.selectionHighlightStyle = .none
+        defer { outline.selectionHighlightStyle = style }
+        guard let rep = outline.bitmapImageRepForCachingDisplay(in: visible) else { return }
+        outline.cacheDisplay(in: visible, to: rep)
+        if let image = rep.cgImage {
+            cg.draw(image, in: outline.convert(visible, to: root))
+        }
+    }
+
+    private func subviews<T: NSView>(of view: NSView, ofType _: T.Type) -> [T] {
+        view.subviews.flatMap { subview in
+            (subview as? T).map { [$0] } ?? subviews(of: subview, ofType: T.self)
+        }
+    }
+
+    private var state: String {
+        let entry = model.selectedEntry
+        let index = entry.map { model.draft(for: $0).itemIndex + 1 }
+        return [
+            "title=\(entry?.request.title ?? "-")",
+            "item=\(index.map(String.init) ?? "-")",
+            "editing=\(InboxModel.isEditingText(in: window))",
+            "reviewed-expanded=\(model.reviewedExpanded)",
+            "help=\(model.showsHelp)",
+            "focus=\(String(describing: model.focus))",
+            "responder=\(window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil")",
+        ].joined(separator: " ")
+    }
+
+    private mutating func expect(_ rest: String, lineNumber: Int) {
+        let (key, value) = split(rest)
+        let entry = model.selectedEntry
+        let actual: String
+        switch key {
+        case "title":
+            actual = entry?.request.title ?? "-"
+        case "item":
+            actual = entry.map { String(model.draft(for: $0).itemIndex + 1) } ?? "-"
+        case "editing":
+            actual = yesNo(InboxModel.isEditingText(in: window))
+        case "reviewed-expanded":
+            actual = yesNo(model.reviewedExpanded)
+        case "help":
+            actual = yesNo(model.showsHelp)
+        case "playing":
+            actual = yesNo(model.activePlayer.map { $0.timeControlStatus != .paused } ?? false)
+        case "item-comment":
+            actual = entry.map { model.draft(for: $0).itemComments[model.draft(for: $0).itemIndex] } ?? "-"
+        case "comment":
+            actual = entry.map { model.draft(for: $0).comment } ?? "-"
+        case "response":
+            // `response <title>: <status> [choice]`
+            let parts = value.components(separatedBy: ": ")
+            let title = parts.first ?? ""
+            let match = (model.pending + model.reviewed).first { $0.request.title == title }
+            let response = match.flatMap { model.inbox.loadResponse(id: $0.id) }
+            actual = response.map { r in [r.status.rawValue, r.choice.map(String.init)].compactMap(\.self).joined(separator: " ") } ?? "none"
+            report(actual == parts.dropFirst().joined(separator: ": "), lineNumber, "expect response \(value), got \(actual)")
+            return
+        default:
+            Harness.fail("line \(lineNumber): unknown expectation \(key)")
+        }
+        report(actual == value, lineNumber, "expect \(key) \(value), got \(actual)")
+    }
+
+    private func yesNo(_ value: Bool) -> String { value ? "yes" : "no" }
+
+    private mutating func report(_ passed: Bool, _ lineNumber: Int, _ message: String) {
+        checks += 1
+        if !passed {
+            failures += 1
+            print("line \(lineNumber): FAIL \(message)")
+        }
+    }
+}

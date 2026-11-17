@@ -1,0 +1,86 @@
+# Keyboard-only review of four requests. Run with `just ui-test`.
+# The inbox holds, oldest first: "proof" (png, svg, swift), "video",
+# "suggestions" (3 svgs) and "reject" (text).
+
+# Starts on the oldest pending review, with no text field taking the keys.
+snap 01-start
+expect title proof
+expect item 1
+expect editing no
+expect reviewed-expanded no
+
+# h and l move between items. d and u scroll text and code.
+key l l
+expect item 3
+key d d
+snap 02-code-scrolled
+key u h
+expect item 2
+key s
+snap 03-svg-source
+key s 1
+expect item 1
+
+# i comments on the item, o on the review, esc stops typing.
+key i
+expect editing yes
+type The colors are off
+key esc
+expect editing no
+key o
+type Looks good otherwise
+key esc
+expect editing no
+snap 04-comments
+expect item-comment The colors are off
+expect comment Looks good otherwise
+
+# j and k move between reviews. Comments survive switching.
+key j
+expect title video
+key k
+expect title proof
+expect item-comment The colors are off
+
+# a approves and moves on. Reviewed stays folded.
+key a
+expect response proof: approved
+expect title video
+expect reviewed-expanded no
+snap 05-after-approve
+
+# space plays and pauses a video, , and . step frames, r requests changes.
+key space
+expect playing yes
+key space
+expect playing no
+key . . ,
+key r
+expect response video: changes_requested
+
+# 2 shows the second suggestion, a chooses it.
+expect title suggestions
+key 2
+expect item 2
+snap 06-suggestions
+key a
+expect response suggestions: chosen 1
+
+# x rejects.
+expect title reject
+key x
+expect response reject: rejected
+
+# z unfolds Reviewed so j and k reach reviewed requests, z folds it again.
+key z
+expect reviewed-expanded yes
+snap 07-reviewed-unfolded
+key z
+expect reviewed-expanded no
+
+# ? shows the shortcuts, esc closes them.
+key ?
+expect help yes
+snap 08-help
+key esc
+expect help no

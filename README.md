@@ -68,8 +68,11 @@ just test     # unit tests for ProveItCore
 just run      # run the app without bundling it
 just cli ...  # run the CLI from source
 just demo     # send sample reviews to the inbox
+just ui-test  # drive the app with the keyboard from Tests/UI/keyboard.script
 just bundle   # build .build/Prove It.app
 ```
+
+`just ui-test` runs the app off screen as a background process that can't become active, so it never takes focus. It checks the results and writes snapshots to `.build/ui-test`.
 
 The Swift compiler comes from the system toolchain, not Nix. Nixpkgs' Swift is older and can't build SwiftUI apps against the current SDK. The flake provides `just`, `swiftformat`, `jq` and `ffmpeg`.
 

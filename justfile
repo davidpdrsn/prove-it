@@ -131,6 +131,26 @@ demo:
     "$cli" suggest "$dir"/logo-4f46e5.svg "$dir"/logo-059669.svg "$dir"/logo-e11d48.svg \
       --title "Demo suggestions: logo color" --message "Pick one with ⌘↩, or reject them all." --agent demo
 
+# Drive the app with the keyboard from Tests/UI/keyboard.script. Runs off screen and never takes focus.
+ui-test: bundle
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bin="$({{ swift }} build -c release --show-bin-path)"
+    out=".build/ui-test"
+    rm -rf "$out" && mkdir -p "$out"
+    export PROVE_IT_HOME="$(mktemp -d)"
+    trap 'rm -rf "$PROVE_IT_HOME"' EXIT
+    send() { "$bin/prove-it" "$@" --agent ui-test --no-open >/dev/null; sleep 1.1; }
+    send send Tests/UI/fixtures/screen.png Resources/AppIcon.svg Sources/ProveItCore/Inbox.swift --title proof
+    send send Tests/UI/fixtures/clip.mp4 --title video
+    for color in 4f46e5 059669 e11d48; do
+      sed "s/F472B6/$color/" Resources/AppIcon.svg > "$PROVE_IT_HOME/icon-$color.svg"
+    done
+    send suggest "$PROVE_IT_HOME"/icon-4f46e5.svg "$PROVE_IT_HOME"/icon-059669.svg "$PROVE_IT_HOME"/icon-e11d48.svg --title suggestions
+    send send --text "Something to reject" --title reject
+    "{{ bundle }}/Contents/MacOS/ProveIt" --harness Tests/UI/keyboard.script --out "$out"
+    echo "Snapshots in $out"
+
 # Format Swift sources
 fmt:
     swiftformat Sources Tests Package.swift
