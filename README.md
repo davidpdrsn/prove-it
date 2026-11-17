@@ -30,18 +30,23 @@ prove-it list                       # pending reviews
 
 `prove-it skill` prints the full agent instructions, including the bug workflow and the response format. The source is [`skills/prove-it/SKILL.md`](skills/prove-it/SKILL.md), which the build compiles into the binary.
 
-In the app:
+The app works from the keyboard with single keys, vim style. Press `?` in the app for the list.
 
-| Shortcut | Action |
+| Key | Action |
 |---|---|
-| ⌘↩ | Approve, or choose the suggestion you're looking at |
-| ⇧⌘↩ | Request changes |
-| ⇧⌘⌫ | Reject, or reject all suggestions |
-| ⌘[ and ⌘] | Previous and next item in a review |
-| ⌘1 to ⌘9 | Jump to an item |
-| ⌥⌘↑ and ⌥⌘↓ | Previous and next review |
+| `j` / `k` | Next / previous review |
+| `h` / `l` | Previous / next item in the review |
+| `1` to `9` | Jump to an item |
+| `a` | Approve, or choose the suggestion on screen |
+| `r` | Request changes |
+| `x` | Reject, or reject all suggestions |
+| `i` / `o` | Comment on the item / write the overall comment. `esc` stops typing |
+| `z` | Fold or unfold Reviewed. It starts folded |
+| `space`, `,` and `.` | Play or pause a video, step one frame back or forward |
+| `s` | Show an SVG's source or rendering |
+| `d` / `u` | Scroll text and code down / up |
 
-Videos have frame-step buttons. With the player focused, the arrow keys step one frame.
+The comment fields stay disabled until you press `i` or `o` or click one, so letters always act as shortcuts. The ⌘ shortcuts from the menus still work too.
 
 ## How it works
 

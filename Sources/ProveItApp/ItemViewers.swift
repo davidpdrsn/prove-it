@@ -3,6 +3,7 @@ import ProveItCore
 import SwiftUI
 
 struct ItemViewer: View {
+    @Environment(InboxModel.self) private var model
     let item: ReviewItem
     let url: URL
 
@@ -13,7 +14,7 @@ struct ItemViewer: View {
         case .svg:
             SVGViewer(url: url)
         case .video:
-            VideoViewer(url: url)
+            VideoViewer(url: url, model: model)
         case .text, .code:
             TextViewer(url: url)
         }
@@ -52,12 +53,13 @@ struct ImageViewer: View {
 }
 
 struct SVGViewer: View {
+    @Environment(InboxModel.self) private var model
     let url: URL
-    @State private var showSource = false
 
     var body: some View {
+        @Bindable var model = model
         VStack(spacing: 0) {
-            Picker("View", selection: $showSource) {
+            Picker("View", selection: $model.showsSVGSource) {
                 Text("Rendered").tag(false)
                 Text("Source").tag(true)
             }
@@ -65,7 +67,8 @@ struct SVGViewer: View {
             .labelsHidden()
             .fixedSize()
             .padding(8)
-            if showSource {
+            .help("s")
+            if model.showsSVGSource {
                 TextViewer(url: url)
             } else {
                 ImageViewer(url: url)
@@ -74,35 +77,64 @@ struct SVGViewer: View {
     }
 }
 
-/// AVPlayerView with its frame-step buttons. With the player focused,
-/// the left and right arrow keys step one frame.
+/// AVPlayerView with its frame-step buttons. The model gets the player so
+/// space, `,` and `.` control it from anywhere in the window.
 struct VideoViewer: NSViewRepresentable {
     let url: URL
+    let model: InboxModel
 
-    func makeNSView(context _: Context) -> AVPlayerView {
+    @MainActor
+    final class Coordinator {
+        var player: AVPlayer?
+        weak var model: InboxModel?
+
+        func attach(_ player: AVPlayer, to view: AVPlayerView, model: InboxModel) {
+            view.player = player
+            self.player = player
+            self.model = model
+            model.activePlayer = player
+        }
+
+        func detach() {
+            player?.pause()
+            if let model, model.activePlayer === player {
+                model.activePlayer = nil
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
         view.controlsStyle = .floating
         view.showsFrameSteppingButtons = true
         view.showsFullScreenToggleButton = true
-        view.player = AVPlayer(url: url)
+        context.coordinator.attach(AVPlayer(url: url), to: view, model: model)
         return view
     }
 
-    func updateNSView(_ view: AVPlayerView, context _: Context) {
+    func updateNSView(_ view: AVPlayerView, context: Context) {
         if (view.player?.currentItem?.asset as? AVURLAsset)?.url != url {
-            view.player = AVPlayer(url: url)
+            context.coordinator.detach()
+            context.coordinator.attach(AVPlayer(url: url), to: view, model: model)
         }
     }
 
-    static func dismantleNSView(_ view: AVPlayerView, coordinator _: ()) {
-        view.player?.pause()
+    static func dismantleNSView(_: AVPlayerView, coordinator: Coordinator) {
+        coordinator.detach()
     }
 }
 
 /// Plain text with line numbers. Syntax highlighting and line comments come later.
 struct TextViewer: View {
+    @Environment(InboxModel.self) private var model
     let url: URL
     @State private var lines: [String]?
+    /// The line at the top of the view. Tracks scrolling and drives `d` and `u`.
+    @State private var topLine: Int?
 
     var body: some View {
         Group {
@@ -116,11 +148,23 @@ struct TextViewer: View {
                                     .foregroundStyle(.tertiary)
                                 Text(line.isEmpty ? " " : line)
                             }
+                            // Long lines scroll sideways instead of wrapping.
+                            .fixedSize(horizontal: true, vertical: false)
+                            .id(index)
                         }
                     }
+                    .scrollTargetLayout()
                     .font(.system(.body, design: .monospaced))
                     .textSelection(.enabled)
                     .padding()
+                }
+                .scrollPosition(id: $topLine, anchor: .top)
+                // Short files start at the top left instead of the middle.
+                .defaultScrollAnchor(.topLeading)
+                .onChange(of: model.scrollRequest) { _, request in
+                    guard let request else { return }
+                    let target = min(max((topLine ?? 0) + request.lines, 0), max(lines.count - 1, 0))
+                    withAnimation(.easeOut(duration: 0.15)) { topLine = target }
                 }
             } else {
                 ProgressView()

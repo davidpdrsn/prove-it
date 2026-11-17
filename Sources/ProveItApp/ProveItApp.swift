@@ -13,11 +13,17 @@ struct ProveItApp: App {
                 .frame(minWidth: 820, minHeight: 520)
         }
         .commands {
+            CommandGroup(replacing: .help) {
+                Button("Keyboard Shortcuts") { model.showsHelp = true }
+            }
             CommandMenu("Inbox") {
                 Button("Next Review") { model.selectAdjacent(offset: 1) }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 Button("Previous Review") { model.selectAdjacent(offset: -1) }
                     .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                Button(model.reviewedExpanded ? "Fold Reviewed" : "Unfold Reviewed") {
+                    model.reviewedExpanded.toggle()
+                }
                 Divider()
                 Button("Reveal Inbox in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([model.inbox.inboxDirectory])

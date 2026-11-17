@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Observation
 import ProveItCore
 
@@ -8,6 +9,26 @@ struct InboxEntry: Identifiable, Hashable {
 
     var id: String { request.id }
     var isPending: Bool { response == nil }
+}
+
+/// The comment fields in the detail view.
+enum CommentField: Hashable {
+    case item
+    case overall
+}
+
+/// What the reviewer has entered for a review but not sent yet. Kept per
+/// review so switching reviews doesn't lose comments.
+struct ReviewDraft: Equatable {
+    var itemIndex: Int
+    var itemComments: [String]
+    var comment: String
+}
+
+/// Asks the text viewer to scroll by a number of lines.
+struct ScrollRequest: Equatable {
+    let id = UUID()
+    let lines: Int
 }
 
 @MainActor
@@ -22,6 +43,21 @@ final class InboxModel {
     var selection: String?
     var errorMessage: String?
 
+    var pendingExpanded = true
+    /// Reviewed starts folded so the sidebar shows what still needs a review.
+    var reviewedExpanded = false
+
+    /// The comment field being edited. Nil while navigating with the keyboard.
+    var focus: CommentField?
+    var showsSVGSource = false
+    var showsHelp = false
+    var scrollRequest: ScrollRequest?
+
+    private(set) var drafts: [String: ReviewDraft] = [:]
+
+    /// The player of the video on screen, for keyboard playback control.
+    @ObservationIgnored var activePlayer: AVPlayer?
+    @ObservationIgnored var keyMonitor: Any?
     @ObservationIgnored private var watcher: DirectoryWatcher?
     @ObservationIgnored private var knownPending: Set<String> = []
     @ObservationIgnored private var hasLoaded = false
@@ -51,6 +87,16 @@ final class InboxModel {
         return pending.first { $0.id == id } ?? reviewed.first { $0.id == id }
     }
 
+    var selectedEntry: InboxEntry? { entry(id: selection) }
+
+    /// The item on screen in the selected review.
+    var selectedItem: ReviewItem? {
+        guard let entry = selectedEntry else { return nil }
+        let items = entry.request.items
+        let index = draft(for: entry).itemIndex
+        return items.indices.contains(index) ? items[index] : nil
+    }
+
     func reload() {
         let entries = inbox.loadRequests().map {
             InboxEntry(request: $0, response: inbox.loadResponse(id: $0.id))
@@ -61,6 +107,8 @@ final class InboxModel {
         if entry(id: selection) == nil {
             selection = pending.first?.id
         }
+        let ids = Set(entries.map(\.id))
+        drafts = drafts.filter { ids.contains($0.key) }
 
         let pendingIDs = Set(pending.map(\.id))
         let arrived = pendingIDs.subtracting(knownPending)
@@ -75,20 +123,74 @@ final class InboxModel {
         app.dockTile.badgeLabel = pending.isEmpty ? nil : "\(pending.count)"
     }
 
-    /// Writes the response and moves on to the next pending review.
-    func respond(
-        to entry: InboxEntry,
-        status: ReviewStatus,
-        choice: Int? = nil,
-        comment: String,
-        itemComments: [String]
-    ) {
+    // MARK: - Drafts
+
+    func draft(for entry: InboxEntry) -> ReviewDraft {
+        if let draft = drafts[entry.id] { return draft }
+        // Reviewed requests show what was sent, opened on the chosen suggestion.
+        let count = entry.request.items.count
+        let saved = entry.response?.items.map { $0.comment ?? "" } ?? []
+        return ReviewDraft(
+            itemIndex: entry.response?.choice ?? 0,
+            itemComments: saved.count == count ? saved : Array(repeating: "", count: count),
+            comment: entry.response?.comment ?? ""
+        )
+    }
+
+    func updateDraft(for entry: InboxEntry, _ change: (inout ReviewDraft) -> Void) {
+        var draft = draft(for: entry)
+        change(&draft)
+        drafts[entry.id] = draft
+    }
+
+    // MARK: - Navigation
+
+    /// Reviews in sidebar order, leaving out folded sections.
+    var visibleIDs: [String] {
+        ((pendingExpanded ? pending : []) + (reviewedExpanded ? reviewed : [])).map(\.id)
+    }
+
+    /// Moves the selection through the visible reviews.
+    func selectAdjacent(offset: Int) {
+        let ids = visibleIDs
+        guard !ids.isEmpty else { return }
+        guard let current = selection, let index = ids.firstIndex(of: current) else {
+            selection = offset >= 0 ? ids.first : ids.last
+            return
+        }
+        selection = ids[min(max(index + offset, 0), ids.count - 1)]
+    }
+
+    func selectItem(offset: Int) {
+        guard let entry = selectedEntry else { return }
+        selectItem(index: draft(for: entry).itemIndex + offset)
+    }
+
+    func selectItem(index: Int) {
+        guard let entry = selectedEntry else { return }
+        let clamped = min(max(index, 0), entry.request.items.count - 1)
+        updateDraft(for: entry) { $0.itemIndex = clamped }
+    }
+
+    // MARK: - Responding
+
+    /// Writes the response and moves on to the next pending review. For
+    /// suggestions, `approved` means choosing the item on screen.
+    func respond(to entry: InboxEntry, status: ReviewStatus) {
+        guard entry.isPending else { return }
+        let isSuggestions = entry.request.mode == .suggestions
+        var status = status
+        if isSuggestions, status == .approved { status = .chosen }
+        if isSuggestions, status == .changesRequested { return }
+        if !isSuggestions, status == .chosen { return }
+
+        let draft = draft(for: entry)
         let response = inbox.makeResponse(
             for: entry.request,
             status: status,
-            choice: choice,
-            comment: comment,
-            itemComments: itemComments
+            choice: status == .chosen ? draft.itemIndex : nil,
+            comment: draft.comment,
+            itemComments: draft.itemComments
         )
         do {
             try inbox.writeResponse(response)
@@ -96,6 +198,8 @@ final class InboxModel {
             errorMessage = "Couldn't save the response: \(error.localizedDescription)"
             return
         }
+        focus = nil
+        drafts[entry.id] = nil
         let next = pending.first { $0.id != entry.id }?.id
         reload()
         selection = next ?? entry.id
@@ -110,17 +214,6 @@ final class InboxModel {
             }
         }
         reload()
-    }
-
-    /// Moves the selection through the sidebar order: pending, then reviewed.
-    func selectAdjacent(offset: Int) {
-        let ids = (pending + reviewed).map(\.id)
-        guard !ids.isEmpty else { return }
-        guard let current = selection, let index = ids.firstIndex(of: current) else {
-            selection = ids.first
-            return
-        }
-        selection = ids[min(max(index + offset, 0), ids.count - 1)]
     }
 }
 

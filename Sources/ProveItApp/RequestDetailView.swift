@@ -5,24 +5,13 @@ struct RequestDetailView: View {
     @Environment(InboxModel.self) private var model
     let entry: InboxEntry
 
-    @State private var itemIndex: Int
-    @State private var itemComments: [String]
-    @State private var comment: String
-
-    init(entry: InboxEntry) {
-        self.entry = entry
-        // Open decided suggestions on the chosen one.
-        _itemIndex = State(initialValue: entry.response?.choice ?? 0)
-        let count = entry.request.items.count
-        let saved = entry.response?.items.map { $0.comment ?? "" } ?? []
-        _itemComments = State(initialValue: saved.count == count ? saved : Array(repeating: "", count: count))
-        _comment = State(initialValue: entry.response?.comment ?? "")
-    }
+    @FocusState private var focusedField: CommentField?
 
     private var request: ReviewRequest { entry.request }
     private var items: [ReviewItem] { request.items }
     private var isReadOnly: Bool { !entry.isPending }
     private var isSuggestions: Bool { request.mode == .suggestions }
+    private var itemIndex: Int { model.draft(for: entry).itemIndex }
 
     /// "Option 2" for suggestions, the file name for proof.
     private func itemTitle(_ index: Int) -> String {
@@ -50,6 +39,13 @@ struct RequestDetailView: View {
             footer
         }
         .navigationTitle(request.title)
+        // Keep SwiftUI focus and the model in sync, so `i`, `o` and esc work.
+        .onChange(of: model.focus, initial: true) { _, field in
+            if focusedField != field { focusedField = field }
+        }
+        .onChange(of: focusedField) { _, field in
+            if model.focus != field { model.focus = field }
+        }
     }
 
     private var header: some View {
@@ -94,18 +90,18 @@ struct RequestDetailView: View {
 
     private var itemTabs: some View {
         HStack(spacing: 8) {
-            Button { itemIndex = max(itemIndex - 1, 0) } label: {
+            Button { model.selectItem(offset: -1) } label: {
                 Image(systemName: "chevron.left")
             }
             .keyboardShortcut("[", modifiers: .command)
             .disabled(itemIndex == 0)
-            .help("Previous item (⌘[)")
+            .help("Previous item (h)")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                         let isChoice = entry.response?.status == .chosen && entry.response?.choice == index
-                        Button { itemIndex = index } label: {
+                        Button { model.selectItem(index: index) } label: {
                             Label(
                                 isSuggestions ? "Option \(index + 1): \(item.name)" : "\(index + 1). \(item.name)",
                                 systemImage: isChoice ? "checkmark.circle.fill" : item.kind.systemImage
@@ -116,7 +112,7 @@ struct RequestDetailView: View {
                         .tint(index == itemIndex ? .accentColor : (isChoice ? .green : nil))
                         .modifier(NumberShortcut(index: index))
                         .overlay(alignment: .topTrailing) {
-                            if !itemComments[index].isEmpty {
+                            if !model.draft(for: entry).itemComments[index].isEmpty {
                                 Circle().fill(.orange).frame(width: 6, height: 6).offset(x: 2, y: -2)
                             }
                         }
@@ -125,68 +121,102 @@ struct RequestDetailView: View {
                 .padding(.vertical, 2)
             }
 
-            Button { itemIndex = min(itemIndex + 1, items.count - 1) } label: {
+            Button { model.selectItem(offset: 1) } label: {
                 Image(systemName: "chevron.right")
             }
             .keyboardShortcut("]", modifiers: .command)
             .disabled(itemIndex == items.count - 1)
-            .help("Next item (⌘])")
+            .help("Next item (l)")
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
     }
 
+    private var itemComment: Binding<String> {
+        Binding(
+            get: { model.draft(for: entry).itemComments[itemIndex] },
+            set: { value in model.updateDraft(for: entry) { $0.itemComments[$0.itemIndex] = value } }
+        )
+    }
+
+    private var overallComment: Binding<String> {
+        Binding(
+            get: { model.draft(for: entry).comment },
+            set: { value in model.updateDraft(for: entry) { $0.comment = value } }
+        )
+    }
+
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if items.indices.contains(itemIndex) {
-                TextField(
-                    "Comment on \(itemTitle(itemIndex))",
-                    text: $itemComments[itemIndex],
-                    axis: .vertical
-                )
-                .lineLimit(1 ... 4)
+                commentField(.item, "Comment on \(itemTitle(itemIndex)) (i)", text: itemComment, lines: 1 ... 4)
             }
-            TextField("Overall comment", text: $comment, axis: .vertical)
-                .lineLimit(1 ... 6)
+            commentField(.overall, "Overall comment (o)", text: overallComment, lines: 1 ... 6)
 
-            if !isReadOnly, isSuggestions {
-                HStack {
-                    Spacer()
-                    Button("Reject All", role: .destructive) { respond(.rejected) }
-                        .keyboardShortcut(.delete, modifiers: [.command, .shift])
-                        .help("⇧⌘⌫")
-                    Button("Choose Option \(itemIndex + 1)") { respond(.chosen, choice: itemIndex) }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .buttonStyle(.borderedProminent)
-                        .help("⌘↩ chooses the option you're looking at")
-                }
-            } else if !isReadOnly {
-                HStack {
-                    Spacer()
-                    Button("Reject", role: .destructive) { respond(.rejected) }
-                        .keyboardShortcut(.delete, modifiers: [.command, .shift])
-                        .help("⇧⌘⌫")
-                    Button("Request Changes") { respond(.changesRequested) }
-                        .keyboardShortcut(.return, modifiers: [.command, .shift])
-                        .help("⇧⌘↩")
-                    Button("Approve") { respond(.approved) }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .buttonStyle(.borderedProminent)
-                        .help("⌘↩")
+            HStack {
+                Text(model.focus == nil ? "Press ? for keyboard shortcuts" : "Press esc to stop typing")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if !isReadOnly {
+                    buttons
                 }
             }
         }
         .textFieldStyle(.roundedBorder)
-        .disabled(isReadOnly)
         .padding()
     }
 
-    private func respond(_ status: ReviewStatus, choice: Int? = nil) {
-        model.respond(to: entry, status: status, choice: choice, comment: comment, itemComments: itemComments)
+    /// A comment field that is disabled until `i`, `o` or a click starts
+    /// editing it. macOS focuses the first enabled text field when a window
+    /// becomes key, and then letters would type into it instead of acting as
+    /// shortcuts.
+    private func commentField(
+        _ field: CommentField,
+        _ placeholder: String,
+        text: Binding<String>,
+        lines: ClosedRange<Int>
+    ) -> some View {
+        let isEditing = model.focus == field
+        return TextField(placeholder, text: text, axis: .vertical)
+            .lineLimit(lines)
+            .focused($focusedField, equals: field)
+            .disabled(isReadOnly || !isEditing)
+            .overlay {
+                if !isReadOnly, !isEditing {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.focus = field }
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        if isSuggestions {
+            Button("Reject All", role: .destructive) { model.respond(to: entry, status: .rejected) }
+                .keyboardShortcut(.delete, modifiers: [.command, .shift])
+                .help("x or ⇧⌘⌫")
+            Button("Choose Option \(itemIndex + 1)") { model.respond(to: entry, status: .chosen) }
+                .keyboardShortcut(.return, modifiers: .command)
+                .buttonStyle(.borderedProminent)
+                .help("a or ⌘↩ chooses the option on screen")
+        } else {
+            Button("Reject", role: .destructive) { model.respond(to: entry, status: .rejected) }
+                .keyboardShortcut(.delete, modifiers: [.command, .shift])
+                .help("x or ⇧⌘⌫")
+            Button("Request Changes") { model.respond(to: entry, status: .changesRequested) }
+                .keyboardShortcut(.return, modifiers: [.command, .shift])
+                .help("r or ⇧⌘↩")
+            Button("Approve") { model.respond(to: entry, status: .approved) }
+                .keyboardShortcut(.return, modifiers: .command)
+                .buttonStyle(.borderedProminent)
+                .help("a or ⌘↩")
+        }
     }
 }
 
-/// ⌘1 to ⌘9 select the first nine items.
+/// ⌘1 to ⌘9 select the first nine items. 1 to 9 without ⌘ do the same.
 private struct NumberShortcut: ViewModifier {
     let index: Int
 
@@ -194,7 +224,7 @@ private struct NumberShortcut: ViewModifier {
         if index < 9 {
             content
                 .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
-                .help("⌘\(index + 1)")
+                .help("\(index + 1) or ⌘\(index + 1)")
         } else {
             content
         }

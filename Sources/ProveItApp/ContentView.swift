@@ -8,16 +8,21 @@ struct ContentView: View {
         @Bindable var model = model
         NavigationSplitView {
             List(selection: $model.selection) {
-                Section("Pending") {
+                Section(isExpanded: $model.pendingExpanded) {
                     ForEach(model.pending) { entry in
                         RequestRow(entry: entry)
                     }
+                } header: {
+                    SectionHeader(title: "Pending", count: model.pending.count)
                 }
                 if !model.reviewed.isEmpty {
-                    Section("Reviewed") {
+                    Section(isExpanded: $model.reviewedExpanded) {
                         ForEach(model.reviewed) { entry in
                             RequestRow(entry: entry)
                         }
+                    } header: {
+                        SectionHeader(title: "Reviewed", count: model.reviewed.count)
+                            .help("Fold or unfold (z)")
                     }
                 }
             }
@@ -42,6 +47,10 @@ struct ContentView: View {
                 ContentUnavailableView("Nothing selected", systemImage: "tray")
             }
         }
+        .onAppear { model.installKeyMonitor() }
+        .sheet(isPresented: $model.showsHelp) {
+            KeyboardHelpView()
+        }
         .alert(
             "Something went wrong",
             isPresented: Binding(
@@ -51,6 +60,21 @@ struct ContentView: View {
             actions: { Button("OK") {} },
             message: { Text(model.errorMessage ?? "") }
         )
+    }
+}
+
+struct SectionHeader: View {
+    let title: String
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+            if count > 0 {
+                Text("\(count)")
+                    .foregroundStyle(.tertiary)
+            }
+        }
     }
 }
 
