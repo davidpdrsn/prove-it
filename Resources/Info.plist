@@ -8,6 +8,8 @@
 	<string>Prove It</string>
 	<key>CFBundleExecutable</key>
 	<string>ProveIt</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.davidpdrsn.prove-it</string>
 	<key>CFBundleInfoDictionaryVersion</key>

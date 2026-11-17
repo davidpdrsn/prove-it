@@ -55,6 +55,8 @@ bundle: build
     mkdir -p "{{ bundle }}/Contents/MacOS" "{{ bundle }}/Contents/Resources"
     cp "$bin/ProveIt" "{{ bundle }}/Contents/MacOS/ProveIt"
     cp Resources/Info.plist "{{ bundle }}/Contents/Info.plist"
+    env -u SDKROOT -u DEVELOPER_DIR /usr/bin/xcrun swift scripts/make-icns.swift \
+      Resources/AppIcon.svg "{{ bundle }}/Contents/Resources/AppIcon.icns"
     codesign --force --sign - "{{ bundle }}"
     echo "Built {{ bundle }}"
 
