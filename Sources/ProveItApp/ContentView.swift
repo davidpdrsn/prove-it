@@ -43,8 +43,17 @@ struct ContentView: View {
             if let entry = model.entry(id: model.selection) {
                 RequestDetailView(entry: entry)
                     .id(entry.id)
+            } else if model.pending.isEmpty, !model.reviewed.isEmpty {
+                ContentUnavailableView(
+                    "All caught up",
+                    systemImage: "checkmark.circle",
+                    description: Text("No reviews are waiting.")
+                )
+                // The detail view's title would otherwise stay in the toolbar.
+                .navigationTitle("Prove It")
             } else {
                 ContentUnavailableView("Nothing selected", systemImage: "tray")
+                    .navigationTitle("Prove It")
             }
         }
         .onAppear { model.installKeyMonitor() }

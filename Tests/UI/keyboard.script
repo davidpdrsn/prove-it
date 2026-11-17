@@ -66,21 +66,23 @@ snap 06-suggestions
 key a
 expect response suggestions: chosen 1
 
-# x rejects.
+# x rejects. Nothing is pending after that, so nothing is selected.
 expect title reject
 key x
 expect response reject: rejected
+expect title -
+snap 07-all-reviewed
 
 # z unfolds Reviewed so j and k reach reviewed requests, z folds it again.
 key z
 expect reviewed-expanded yes
-snap 07-reviewed-unfolded
+snap 08-reviewed-unfolded
 key z
 expect reviewed-expanded no
 
 # ? shows the shortcuts, esc closes them.
 key ?
 expect help yes
-snap 08-help
+snap 09-help
 key esc
 expect help no

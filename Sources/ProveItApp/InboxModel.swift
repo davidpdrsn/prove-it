@@ -174,8 +174,9 @@ final class InboxModel {
 
     // MARK: - Responding
 
-    /// Writes the response and moves on to the next pending review. For
-    /// suggestions, `approved` means choosing the item on screen.
+    /// Writes the response and moves on to the next pending review, or clears
+    /// the selection when none are left. For suggestions, `approved` means
+    /// choosing the item on screen.
     func respond(to entry: InboxEntry, status: ReviewStatus) {
         guard entry.isPending else { return }
         let isSuggestions = entry.request.mode == .suggestions
@@ -202,7 +203,7 @@ final class InboxModel {
         drafts[entry.id] = nil
         let next = pending.first { $0.id != entry.id }?.id
         reload()
-        selection = next ?? entry.id
+        selection = next
     }
 
     func trash(ids: Set<String>) {
