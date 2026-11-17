@@ -56,24 +56,40 @@ bundle: build
     codesign --force --sign - "{{ bundle }}"
     echo "Built {{ bundle }}"
 
-# Install the app to ~/Applications and the CLI to ~/.local/bin
+# Install the app to ~/Applications and the CLI to ~/.local/bin. Restarts the app if it's running.
 install: bundle
     #!/usr/bin/env bash
     set -euo pipefail
     bin="$({{ swift }} build -c release --show-bin-path)"
+    app="{{ app_dir }}/{{ app_name }}.app"
+
+    # Stop the running app before replacing its bundle. SIGTERM, then wait up
+    # to 5 seconds for it to exit, then SIGKILL.
     was_running=false
-    if pgrep -xq ProveIt; then
+    if pgrep -x ProveIt >/dev/null; then
       was_running=true
-      osascript -e 'quit app id "{{ bundle_id }}"' || pkill -x ProveIt || true
-      sleep 1
+      pkill -x ProveIt || true
+      for _ in $(seq 50); do
+        pgrep -x ProveIt >/dev/null || break
+        sleep 0.1
+      done
+      pkill -9 -x ProveIt || true
     fi
+
     mkdir -p "{{ app_dir }}" "{{ bin_dir }}"
-    rm -rf "{{ app_dir }}/{{ app_name }}.app"
-    cp -R "{{ bundle }}" "{{ app_dir }}/"
-    "{{ lsregister }}" -f "{{ app_dir }}/{{ app_name }}.app"
+    rm -rf "$app"
+    cp -R "{{ bundle }}" "$app"
+    # Register the installed copy, and forget the build copy so `prove-it send`
+    # never launches .build/Prove It.app by bundle id.
+    "{{ lsregister }}" -u "{{ bundle }}" 2>/dev/null || true
+    "{{ lsregister }}" -f "$app"
     install -m 755 "$bin/prove-it" "{{ bin_dir }}/prove-it"
-    if $was_running; then open -g -b "{{ bundle_id }}"; fi
-    echo "Installed {{ app_dir }}/{{ app_name }}.app"
+
+    if $was_running; then
+      open -g "$app"
+      echo "Restarted {{ app_name }}"
+    fi
+    echo "Installed $app"
     echo "Installed {{ bin_dir }}/prove-it"
     case ":$PATH:" in
       *":{{ bin_dir }}:"*) ;;

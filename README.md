@@ -11,7 +11,7 @@ nix develop   # or `direnv allow`
 just install
 ```
 
-This installs `~/Applications/Prove It.app` and `~/.local/bin/prove-it`. Then give your agent the skill:
+This installs `~/Applications/Prove It.app` and `~/.local/bin/prove-it`. If the app is running, `just install` restarts it on the new build. Set `PROVE_IT_APP_DIR` or `PROVE_IT_BIN_DIR` to install somewhere else. Then give your agent the skill:
 
 ```sh
 mkdir -p ~/.claude/skills/prove-it
