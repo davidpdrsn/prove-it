@@ -1,0 +1,74 @@
+# Prove It
+
+A macOS inbox where AI agents send you proof of their work. When fixing a bug, an agent first sends proof that the bug exists and waits for your approval, then sends proof of the fix. For new features it sends proof that the feature works. You go through the inbox one review at a time, comment, and approve or request changes. The agent gets your answer back as JSON.
+
+## Install
+
+You need the Xcode Command Line Tools (`xcode-select --install`) and Nix.
+
+```sh
+nix develop   # or `direnv allow`
+just install
+```
+
+This installs `~/Applications/Prove It.app` and `~/.local/bin/prove-it`. Then give your agent the skill:
+
+```sh
+mkdir -p ~/.claude/skills/prove-it
+prove-it skill > ~/.claude/skills/prove-it/SKILL.md
+```
+
+## Using it
+
+```sh
+id=$(prove-it send before.png --title "Bug: Log in button does nothing" --message "Nothing happens on click")
+prove-it wait "$id" --timeout 540   # prints the response JSON, exit code 3 on timeout
+prove-it list                       # pending reviews
+```
+
+`prove-it skill` prints the full agent instructions, including the bug workflow and the response format.
+
+In the app:
+
+| Shortcut | Action |
+|---|---|
+| ⌘↩ | Approve |
+| ⇧⌘↩ | Request changes |
+| ⇧⌘⌫ | Reject |
+| ⌘[ and ⌘] | Previous and next item in a review |
+| ⌥⌘↑ and ⌥⌘↓ | Previous and next review |
+
+Videos have frame-step buttons. With the player focused, the arrow keys step one frame.
+
+## How it works
+
+The CLI and the app share a folder, `~/Library/Application Support/prove-it` (override it with `$PROVE_IT_HOME`):
+
+```
+inbox/<id>/request.json    written by `prove-it send`
+inbox/<id>/assets/         copies of the files under review
+inbox/<id>/response.json   written by the app when you finish a review
+staging/<id>/              requests being assembled before they move into inbox/
+```
+
+The app doesn't need to be running when an agent sends something. `prove-it wait` polls for `response.json`.
+
+## Development
+
+```sh
+just test     # unit tests for ProveItCore
+just run      # run the app without bundling it
+just cli ...  # run the CLI from source
+just demo     # send sample reviews to the inbox
+just bundle   # build .build/Prove It.app
+```
+
+The Swift compiler comes from the system toolchain, not Nix. Nixpkgs' Swift is older and can't build SwiftUI apps against the current SDK. The flake provides `just`, `swiftformat`, `jq` and `ffmpeg`.
+
+## Roadmap
+
+1. Inbox, viewers, comments, approve and request changes. (done)
+2. Markup on images and SVGs: draw, arrows, text, crop. The response will include a flattened PNG for the agent.
+3. Line-range comments on text and code, with syntax highlighting.
+4. Annotate individual video frames. Each one is exported as a PNG with its frame number and timestamp.
+5. Notifications.
