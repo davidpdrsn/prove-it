@@ -146,6 +146,7 @@ struct Skill: ParsableCommand {
     )
 
     func run() {
+        // Generated at build time from skills/prove-it/SKILL.md by the EmbedSkill plugin.
         print(skillMarkdown, terminator: "")
     }
 }

@@ -3,7 +3,8 @@
 A SwiftPM package with three targets:
 
 - `Sources/ProveItCore`: request and response types (`Models.swift`), file kind detection, and the on-disk inbox (`Inbox.swift`). The CLI and the app both use it. Keep all file format logic here.
-- `Sources/ProveItCLI`: the `prove-it` command. `SkillText.swift` holds the agent skill that `prove-it skill` prints.
+- `Sources/ProveItCLI`: the `prove-it` command.
+- `skills/prove-it/SKILL.md`: the agent skill. The `EmbedSkill` plugin (`Plugins/EmbedSkill`, using the `EmbedText` tool in `Sources/EmbedText`) compiles it into the CLI as the `skillMarkdown` constant, which `prove-it skill` prints. Edit the markdown, never generated code.
 - `Sources/ProveItApp`: the SwiftUI app, built as the `ProveIt` executable and bundled by `just bundle`.
 
 ## Commands
@@ -14,7 +15,7 @@ A SwiftPM package with three targets:
 
 ## Rules
 
-- The JSON files are the contract with agents. Changing `request.json` or `response.json` means bumping `version` and updating `SkillText.swift` and `README.md`.
-- Every CLI change that affects agents needs a matching change in `SkillText.swift`.
+- The JSON files are the contract with agents. Changing `request.json` or `response.json` means bumping `version` and updating `skills/prove-it/SKILL.md` and `README.md`.
+- Every CLI change that affects agents needs a matching change in `skills/prove-it/SKILL.md`.
 - Write responses with atomic writes. Create requests in `staging/` and move them into `inbox/`.
 - The project uses Swift 6 language mode. Fix concurrency warnings rather than suppressing them.

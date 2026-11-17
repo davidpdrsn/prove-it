@@ -19,8 +19,12 @@ let package = Package(
             dependencies: [
                 "ProveItCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
-            ]
+            ],
+            plugins: ["EmbedSkill"]
         ),
+        // Compiles skills/prove-it/SKILL.md into the CLI for `prove-it skill`.
+        .executableTarget(name: "EmbedText"),
+        .plugin(name: "EmbedSkill", capability: .buildTool(), dependencies: ["EmbedText"]),
         .executableTarget(name: "ProveItApp", dependencies: ["ProveItCore"]),
         .testTarget(name: "ProveItCoreTests", dependencies: ["ProveItCore"]),
     ]

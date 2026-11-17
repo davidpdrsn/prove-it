@@ -1,5 +1,3 @@
-// Printed by `prove-it skill`. Keep it in sync with the CLI and the response format.
-let skillMarkdown = #"""
 ---
 name: prove-it
 description: Send the user proof (screenshots, screen recordings, SVGs, logs, test output, code) through their Prove It inbox and wait for their verdict. Use when fixing a bug, where you must prove the bug exists and get approval before fixing it, then prove the fix. Also use after building a feature to prove it works, and when the user asks you to prove something.
@@ -108,4 +106,3 @@ What to do next depends on the review. For proof of a bug, follow the steps in "
 - `prove-it list` prints pending reviews as `id<TAB>status<TAB>title`. Add `--all` to include reviewed ones.
 - `prove-it --help` and `prove-it <command> --help` describe every option.
 
-"""#

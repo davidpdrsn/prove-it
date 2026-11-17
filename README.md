@@ -26,7 +26,7 @@ prove-it wait "$id" --timeout 540   # prints the response JSON, exit code 3 on t
 prove-it list                       # pending reviews
 ```
 
-`prove-it skill` prints the full agent instructions, including the bug workflow and the response format.
+`prove-it skill` prints the full agent instructions, including the bug workflow and the response format. The source is [`skills/prove-it/SKILL.md`](skills/prove-it/SKILL.md), which the build compiles into the binary.
 
 In the app:
 
