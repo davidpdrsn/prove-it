@@ -76,10 +76,17 @@ final class InboxModel {
     }
 
     /// Writes the response and moves on to the next pending review.
-    func respond(to entry: InboxEntry, status: ReviewStatus, comment: String, itemComments: [String]) {
+    func respond(
+        to entry: InboxEntry,
+        status: ReviewStatus,
+        choice: Int? = nil,
+        comment: String,
+        itemComments: [String]
+    ) {
         let response = inbox.makeResponse(
             for: entry.request,
             status: status,
+            choice: choice,
             comment: comment,
             itemComments: itemComments
         )

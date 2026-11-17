@@ -1,13 +1,15 @@
 ---
 name: prove-it
-description: Send the user proof (screenshots, screen recordings, SVGs, logs, test output, code) through their Prove It inbox and wait for their verdict. Use when fixing a bug, where you must prove the bug exists and get approval before fixing it, then prove the fix. Also use after building a feature to prove it works, and when the user asks you to prove something.
+description: Send the user proof (screenshots, screen recordings, SVGs, logs, test output, code) through their Prove It inbox and wait for their verdict. Use when fixing a bug, where you must prove the bug exists and get approval before fixing it, then prove the fix. Also use after building a feature to prove it works, when the user asks you to prove something, and when there are several reasonable options (designs, names, copy, approaches) so the user can pick one instead of you choosing.
 ---
 
 # Prove It
 
 Prove It is where you show the user proof instead of telling them. Saying "it's broken" or "it works" isn't enough. Send something the user can check: a screenshot, a screen recording, the rendered SVG, failing or passing test output, the relevant code.
 
-`prove-it` puts those proofs in the user's review inbox. The inbox is a macOS app where the user goes through each review, comments on each item, and approves it or asks for changes. You get their answer back as JSON.
+It is also where you show the user suggestions when there is more than one reasonable way to do something. The user picks one or rejects them all.
+
+`prove-it` puts proofs and suggestions in the user's review inbox. The inbox is a macOS app where the user goes through each review, comments on each item, and approves, chooses or rejects. You get their answer back as JSON.
 
 ## Fixing a bug
 
@@ -23,9 +25,21 @@ Bug fixes take two reviews. Don't skip the first one.
 
 If you can't reproduce the bug, don't guess at a fix. Send what you tried and what you saw, and ask the user for help in the message.
 
+If there are several reasonable ways to fix the bug, send them as suggestions after the user approves the bug, and fix it the way the user chooses.
+
 ## Building a feature
 
 New features take one review. Build the feature, then send proof that it works, for example a screenshot or recording of the running app or the output of the tests that cover it. Wait for the review before calling the task done.
+
+## Offering suggestions
+
+When there is more than one reasonable option, such as two layouts, three names for a command, or two ways to structure a fix, don't pick one yourself. Send them all with `prove-it suggest` and let the user choose.
+
+1. Make each suggestion one file or one `--text`. Each must stand on its own, because the user looks at them one at a time.
+2. Send at least two. Say in `--message` how they differ and which one you'd pick and why.
+3. Wait for the review.
+   - `chosen` means continue with the suggestion at index `choice`. Read the comments too. The user may want changes to the one they chose.
+   - `rejected` means the user rejected them all. Read the comments, then send new suggestions or ask the user how to proceed.
 
 ## What makes good proof
 
@@ -44,9 +58,14 @@ prove-it send login-bug.mov --title "Bug: Log in button does nothing" \
 # Step 3: proof of the fix, reproduced the same way.
 prove-it send login-fixed.mov --title "Fix: Log in button does nothing" \
   --message "Same steps as before. Clicking Log in now opens the dashboard."
+
+# Suggestions: the user picks one.
+prove-it suggest empty-a.png empty-b.png empty-c.png --title "Empty inbox screen" \
+  --message "A is closest to the current style. B adds an illustration. C shows the CLI command. I'd pick A."
+prove-it suggest --text "prove-it send" --text "prove-it submit" --title "Name for the send command"
 ```
 
-The command prints the review id, for example `20250116-153012-a3f9`.
+`send` and `suggest` take the same options and print the review id, for example `20250116-153012-a3f9`.
 
 - Pass any number of files. Supported kinds are images (png, jpg, gif, heic, webp, tiff, bmp), videos (mp4, mov, m4v), svg, and any UTF-8 text or code file.
 - `--text "..."` adds inline text as an item. You can repeat it.
@@ -67,7 +86,7 @@ prove-it wait <id> --timeout 540
 - It blocks until the user responds, then prints the response JSON to stdout.
 - Exit code 0 means the user responded. Exit code 3 means the timeout passed and the review is still pending. Run the same command again to keep waiting.
 - Choose a timeout below your shell tool's time limit. Without `--timeout` it waits forever.
-- `prove-it send ... --wait --timeout 540` sends and waits in one step. On timeout, stderr has the id to wait on.
+- `prove-it send ... --wait --timeout 540` and `prove-it suggest ... --wait --timeout 540` send and wait in one step. On timeout, stderr has the id to wait on.
 
 ## Read the response
 
@@ -86,16 +105,17 @@ prove-it wait <id> --timeout 540
   ],
   "responded_at": "2025-01-16T15:31:40Z",
   "status": "changes_requested",
-  "version": 1
+  "version": 2
 }
 ```
 
-- `status` is `approved`, `changes_requested` or `rejected`.
+- `status` is `approved`, `changes_requested` or `rejected` for proof, and `chosen` or `rejected` for suggestions.
+- `choice` is the index of the chosen suggestion in `items`. It is only present when `status` is `chosen`.
 - `comment` is the overall comment. It is absent when the user left none.
 - `items` has one entry per item, in the order you sent them. `comment` is the user's note on that item.
 - `file` is an absolute path to the copy the user reviewed.
 
-What to do next depends on the review. For proof of a bug, follow the steps in "Fixing a bug". For proof of a fix or a feature:
+What to do next depends on the review. For proof of a bug, follow the steps in "Fixing a bug". For suggestions, follow "Offering suggestions". For proof of a fix or a feature:
 
 - `approved`: the work is done.
 - `changes_requested`: make the changes the comments ask for, then send new proof.
@@ -103,6 +123,6 @@ What to do next depends on the review. For proof of a bug, follow the steps in "
 
 ## Other commands
 
-- `prove-it list` prints pending reviews as `id<TAB>status<TAB>title`. Add `--all` to include reviewed ones.
+- `prove-it list` prints pending reviews as `id<TAB>mode<TAB>status<TAB>title`, where mode is `proof` or `suggestions`. Add `--all` to include reviewed ones.
 - `prove-it --help` and `prove-it <command> --help` describe every option.
 

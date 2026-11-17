@@ -27,13 +27,24 @@ public struct ReviewItem: Codable, Sendable, Hashable {
     }
 }
 
+/// What the reviewer is asked to do with the items.
+public enum ReviewMode: String, Codable, Sendable, CaseIterable {
+    /// The items are proof of a bug, a fix or a feature. The reviewer approves,
+    /// requests changes or rejects.
+    case proof
+    /// Each item is one suggestion. The reviewer chooses one or rejects them all.
+    case suggestions
+}
+
 /// Written by the CLI to `<inbox>/<id>/request.json`.
 public struct ReviewRequest: Codable, Sendable, Hashable, Identifiable {
-    public static let currentVersion = 1
+    /// Version 2 added `mode`.
+    public static let currentVersion = 2
 
     public var version: Int
     public var id: String
     public var createdAt: Date
+    public var mode: ReviewMode
     public var title: String
     public var message: String?
     /// Free-form name of the sender, for example `claude-code`.
@@ -45,6 +56,7 @@ public struct ReviewRequest: Codable, Sendable, Hashable, Identifiable {
     public init(
         id: String,
         createdAt: Date,
+        mode: ReviewMode = .proof,
         title: String,
         message: String?,
         agent: String?,
@@ -54,17 +66,41 @@ public struct ReviewRequest: Codable, Sendable, Hashable, Identifiable {
         version = Self.currentVersion
         self.id = id
         self.createdAt = createdAt
+        self.mode = mode
         self.title = title
         self.message = message
         self.agent = agent
         self.cwd = cwd
         self.items = items
     }
+
+    enum CodingKeys: String, CodingKey {
+        case version, id, createdAt, mode, title, message, agent, cwd, items
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        id = try container.decode(String.self, forKey: .id)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        // Version 1 requests have no mode. They were all proof.
+        mode = try container.decodeIfPresent(ReviewMode.self, forKey: .mode) ?? .proof
+        title = try container.decode(String.self, forKey: .title)
+        message = try container.decodeIfPresent(String.self, forKey: .message)
+        agent = try container.decodeIfPresent(String.self, forKey: .agent)
+        cwd = try container.decodeIfPresent(String.self, forKey: .cwd)
+        items = try container.decode([ReviewItem].self, forKey: .items)
+    }
 }
 
 public enum ReviewStatus: String, Codable, Sendable, CaseIterable {
+    /// Proof only.
     case approved
+    /// Proof only.
     case changesRequested = "changes_requested"
+    /// Suggestions only. `ReviewResponse.choice` says which one.
+    case chosen
+    /// Proof: the work is rejected. Suggestions: all of them are rejected.
     case rejected
 }
 
@@ -89,11 +125,14 @@ public struct ItemFeedback: Codable, Sendable, Hashable {
 
 /// Written by the app to `<inbox>/<id>/response.json` when the reviewer is done.
 public struct ReviewResponse: Codable, Sendable, Hashable {
-    public static let currentVersion = 1
+    /// Version 2 added the `chosen` status and `choice`.
+    public static let currentVersion = 2
 
     public var version: Int
     public var id: String
     public var status: ReviewStatus
+    /// Index of the chosen item when `status` is `chosen`.
+    public var choice: Int?
     public var comment: String?
     public var respondedAt: Date
     public var items: [ItemFeedback]
@@ -101,6 +140,7 @@ public struct ReviewResponse: Codable, Sendable, Hashable {
     public init(
         id: String,
         status: ReviewStatus,
+        choice: Int? = nil,
         comment: String?,
         respondedAt: Date,
         items: [ItemFeedback]
@@ -108,6 +148,7 @@ public struct ReviewResponse: Codable, Sendable, Hashable {
         version = Self.currentVersion
         self.id = id
         self.status = status
+        self.choice = choice
         self.comment = comment
         self.respondedAt = respondedAt
         self.items = items

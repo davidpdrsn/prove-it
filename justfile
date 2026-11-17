@@ -118,6 +118,11 @@ demo:
       ffmpeg -loglevel error -f lavfi -i testsrc=duration=3:size=640x360:rate=30 -pix_fmt yuv420p "$dir/test.mp4"
       "$cli" send "$dir/test.mp4" --title "Demo video" --message "Step through it frame by frame." --agent demo
     fi
+    for color in 4f46e5 059669 e11d48; do
+      sed "s/4f46e5/$color/" "$dir/logo.svg" > "$dir/logo-$color.svg"
+    done
+    "$cli" suggest "$dir"/logo-4f46e5.svg "$dir"/logo-059669.svg "$dir"/logo-e11d48.svg \
+      --title "Demo suggestions: logo color" --message "Pick one with ⌘↩, or reject them all." --agent demo
 
 # Format Swift sources
 fmt:

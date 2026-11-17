@@ -84,6 +84,42 @@ struct InboxTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: inbox.stagingDirectory.path).isEmpty)
     }
 
+    @Test func suggestionsRoundTrip() throws {
+        let inbox = Inbox(root: try temporaryDirectory())
+        let request = try inbox.submit(
+            mode: .suggestions,
+            title: "Pick a name",
+            sources: [.text("Prove It", name: "a.txt"), .text("Receipts", name: "b.txt")]
+        )
+        #expect(try inbox.loadRequest(id: request.id).mode == .suggestions)
+
+        let chosen = inbox.makeResponse(for: request, status: .chosen, choice: 1, comment: nil, itemComments: [])
+        #expect(chosen.choice == 1)
+        try inbox.writeResponse(chosen)
+        #expect(inbox.loadResponse(id: request.id)?.choice == 1)
+
+        // A choice only makes sense with the chosen status.
+        let rejected = inbox.makeResponse(for: request, status: .rejected, choice: 1, comment: "Neither", itemComments: [])
+        #expect(rejected.choice == nil)
+    }
+
+    @Test func suggestionsNeedTwoItems() throws {
+        let inbox = Inbox(root: try temporaryDirectory())
+        #expect(throws: InboxError.tooFewSuggestions) {
+            try inbox.submit(mode: .suggestions, title: "x", sources: [.text("only", name: "a.txt")])
+        }
+    }
+
+    @Test func readsVersion1Requests() throws {
+        let json = """
+        {"version": 1, "id": "x", "created_at": "2025-01-16T15:30:12Z", "title": "Old",
+         "items": [{"file": "assets/0-a.png", "name": "a.png", "kind": "image"}]}
+        """
+        let request = try InboxJSON.decoder().decode(ReviewRequest.self, from: Data(json.utf8))
+        #expect(request.mode == .proof)
+        #expect(request.items.count == 1)
+    }
+
     @Test func responseUsesSnakeCase() throws {
         let response = ReviewResponse(
             id: "x",

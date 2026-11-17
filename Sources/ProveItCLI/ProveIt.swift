@@ -6,25 +6,56 @@ import ProveItCore
 struct ProveIt: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "prove-it",
-        abstract: "Send proof that your work does what it should to the Prove It inbox for a human to review.",
+        abstract: "Send proof of your work, or suggestions to choose from, to the Prove It inbox for a human to review.",
         discussion: "Run `prove-it skill` for agent instructions.",
         version: "0.1.0",
-        subcommands: [Send.self, Wait.self, ListCommand.self, Skill.self]
+        subcommands: [Send.self, Suggest.self, Wait.self, ListCommand.self, Skill.self]
     )
 }
 
-/// Exit code for `wait` and `send --wait` when the timeout passes before the review is done.
+/// Exit code for `wait` and `--wait` when the timeout passes before the review is done.
 let timeoutExitCode: Int32 = 3
 
 struct Send: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Send files and text for review.",
+        abstract: "Send proof for review. The reviewer approves, requests changes or rejects.",
         discussion: """
         Prints the review id. With --wait, prints the response JSON instead.
         """
     )
 
-    @Argument(help: "Files to review. Use - to read text from stdin.")
+    @OptionGroup var options: ReviewOptions
+
+    func run() throws {
+        try options.submit(mode: .proof)
+    }
+}
+
+struct Suggest: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Send suggestions. The reviewer chooses one or rejects them all.",
+        discussion: """
+        Each file and each --text is one suggestion. Send at least two.
+        Prints the review id. With --wait, prints the response JSON instead.
+        """
+    )
+
+    @OptionGroup var options: ReviewOptions
+
+    func validate() throws {
+        if options.files.count + options.text.count < 2 {
+            throw ValidationError("Give at least two suggestions, as files or --text.")
+        }
+    }
+
+    func run() throws {
+        try options.submit(mode: .suggestions)
+    }
+}
+
+/// Options shared by `send` and `suggest`.
+struct ReviewOptions: ParsableArguments {
+    @Argument(help: "Files to send. Use - to read text from stdin.")
     var files: [String] = []
 
     @Option(name: .shortAndLong, help: "Title shown in the inbox. Defaults to the first file name.")
@@ -33,7 +64,7 @@ struct Send: ParsableCommand {
     @Option(name: .shortAndLong, help: "What the reviewer should look at.")
     var message: String?
 
-    @Option(help: "Inline text to review. Repeat to add more items.")
+    @Option(help: "Inline text. Repeat to add more items.")
     var text: [String] = []
 
     @Option(help: "Name of the sender. Defaults to $PROVE_IT_AGENT.")
@@ -57,7 +88,7 @@ struct Send: ParsableCommand {
         }
     }
 
-    func run() throws {
+    func submit(mode: ReviewMode) throws {
         var sources: [Inbox.Source] = []
         for file in files {
             if file == "-" {
@@ -74,6 +105,7 @@ struct Send: ParsableCommand {
         let environment = ProcessInfo.processInfo.environment
         let inbox = Inbox.default
         let request = try inbox.submit(
+            mode: mode,
             title: title ?? defaultTitle,
             message: message,
             agent: agent ?? environment["PROVE_IT_AGENT"].flatMap { $0.isEmpty ? nil : $0 },
@@ -104,7 +136,7 @@ struct Wait: ParsableCommand {
         discussion: "Exits with code 3 if the timeout passes first. Run it again to keep waiting."
     )
 
-    @Argument(help: "The review id printed by `send`.")
+    @Argument(help: "The review id printed by `send` or `suggest`.")
     var id: String
 
     @Option(help: "Seconds to wait. Waits forever when omitted.")
@@ -129,7 +161,7 @@ struct ListCommand: ParsableCommand {
         for request in inbox.loadRequests() {
             let status = inbox.loadResponse(id: request.id)?.status.rawValue
             if status != nil, !all { continue }
-            print("\(request.id)\t\(status ?? "pending")\t\(request.title)")
+            print("\(request.id)\t\(request.mode.rawValue)\t\(status ?? "pending")\t\(request.title)")
         }
     }
 }

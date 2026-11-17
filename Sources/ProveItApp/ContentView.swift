@@ -60,9 +60,16 @@ struct RequestRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.request.title)
-                    .lineLimit(1)
-                    .fontWeight(entry.isPending ? .semibold : .regular)
+                HStack(spacing: 4) {
+                    if entry.request.mode == .suggestions {
+                        Image(systemName: ReviewMode.suggestions.systemImage)
+                            .foregroundStyle(.secondary)
+                            .help("Suggestions")
+                    }
+                    Text(entry.request.title)
+                        .lineLimit(1)
+                        .fontWeight(entry.isPending ? .semibold : .regular)
+                }
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -78,10 +85,11 @@ struct RequestRow: View {
 
     private var subtitle: String {
         let count = entry.request.items.count
+        let noun = entry.request.mode == .suggestions ? "suggestion" : "item"
         let parts = [
             entry.request.agent,
             entry.request.createdAt.formatted(.relative(presentation: .named)),
-            count == 1 ? "1 item" : "\(count) items",
+            count == 1 ? "1 \(noun)" : "\(count) \(noun)s",
         ]
         return parts.compactMap(\.self).joined(separator: " · ")
     }
@@ -96,6 +104,8 @@ struct StatusIcon: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Approved")
         case .changesRequested:
             Image(systemName: "arrow.uturn.backward.circle.fill").foregroundStyle(.orange).help("Changes requested")
+        case .chosen:
+            Image(systemName: "hand.point.up.left.fill").foregroundStyle(.green).help("Chosen")
         case .rejected:
             Image(systemName: "xmark.circle.fill").foregroundStyle(.red).help("Rejected")
         }
@@ -107,7 +117,28 @@ extension ReviewStatus {
         switch self {
         case .approved: "Approved"
         case .changesRequested: "Changes requested"
+        case .chosen: "Chosen"
         case .rejected: "Rejected"
+        }
+    }
+}
+
+extension ReviewResponse {
+    /// Status text for the detail header, for example "Chose option 2".
+    func summary(mode: ReviewMode) -> String {
+        switch (mode, status) {
+        case (_, .chosen): choice.map { "Chose option \($0 + 1)" } ?? status.label
+        case (.suggestions, .rejected): "Rejected all"
+        default: status.label
+        }
+    }
+}
+
+extension ReviewMode {
+    var systemImage: String {
+        switch self {
+        case .proof: "checkmark.seal"
+        case .suggestions: "square.grid.2x2"
         }
     }
 }

@@ -2,6 +2,7 @@ import Foundation
 
 public enum InboxError: LocalizedError, Equatable {
     case noItems
+    case tooFewSuggestions
     case missingFile(String)
     case unsupportedFile(String)
     case notFound(String)
@@ -10,6 +11,8 @@ public enum InboxError: LocalizedError, Equatable {
         switch self {
         case .noItems:
             "A review needs at least one file or text item."
+        case .tooFewSuggestions:
+            "Suggestions need at least two files or text items to choose from."
         case .missingFile(let path):
             "No such file: \(path)"
         case .unsupportedFile(let path):
@@ -85,6 +88,7 @@ public struct Inbox: Sendable {
     /// Copies the sources into a new request and moves it into the inbox.
     @discardableResult
     public func submit(
+        mode: ReviewMode = .proof,
         title: String,
         message: String? = nil,
         agent: String? = nil,
@@ -93,6 +97,7 @@ public struct Inbox: Sendable {
         now: Date = Date()
     ) throws -> ReviewRequest {
         guard !sources.isEmpty else { throw InboxError.noItems }
+        if mode == .suggestions, sources.count < 2 { throw InboxError.tooFewSuggestions }
         try ensureDirectories()
 
         let fileManager = FileManager.default
@@ -131,6 +136,7 @@ public struct Inbox: Sendable {
             let request = ReviewRequest(
                 id: id,
                 createdAt: now,
+                mode: mode,
                 title: title,
                 message: message,
                 agent: agent,
@@ -183,9 +189,11 @@ public struct Inbox: Sendable {
 
     /// Builds a response with an absolute path and comment for every item in `request`.
     /// `itemComments` lines up with `request.items`. Blank comments become nil.
+    /// `choice` is the index of the chosen item for a `chosen` status.
     public func makeResponse(
         for request: ReviewRequest,
         status: ReviewStatus,
+        choice: Int? = nil,
         comment: String?,
         itemComments: [String?],
         now: Date = Date()
@@ -202,6 +210,7 @@ public struct Inbox: Sendable {
         return ReviewResponse(
             id: request.id,
             status: status,
+            choice: status == .chosen ? choice : nil,
             comment: Self.nonBlank(comment),
             respondedAt: now,
             items: items

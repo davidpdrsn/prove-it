@@ -1,6 +1,6 @@
 # Prove It
 
-A macOS inbox where AI agents send you proof of their work. When fixing a bug, an agent first sends proof that the bug exists and waits for your approval, then sends proof of the fix. For new features it sends proof that the feature works. You go through the inbox one review at a time, comment, and approve or request changes. The agent gets your answer back as JSON.
+A macOS inbox where AI agents send you proof of their work. When fixing a bug, an agent first sends proof that the bug exists and waits for your approval, then sends proof of the fix. For new features it sends proof that the feature works. When there are several reasonable options, it sends them as suggestions and you pick one or reject them all. You go through the inbox one review at a time and comment on each item. The agent gets your answer back as JSON.
 
 ## Install
 
@@ -32,10 +32,11 @@ In the app:
 
 | Shortcut | Action |
 |---|---|
-| ⌘↩ | Approve |
+| ⌘↩ | Approve, or choose the suggestion you're looking at |
 | ⇧⌘↩ | Request changes |
-| ⇧⌘⌫ | Reject |
+| ⇧⌘⌫ | Reject, or reject all suggestions |
 | ⌘[ and ⌘] | Previous and next item in a review |
+| ⌘1 to ⌘9 | Jump to an item |
 | ⌥⌘↑ and ⌥⌘↓ | Previous and next review |
 
 Videos have frame-step buttons. With the player focused, the arrow keys step one frame.

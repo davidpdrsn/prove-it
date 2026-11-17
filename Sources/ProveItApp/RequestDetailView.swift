@@ -5,12 +5,14 @@ struct RequestDetailView: View {
     @Environment(InboxModel.self) private var model
     let entry: InboxEntry
 
-    @State private var itemIndex = 0
+    @State private var itemIndex: Int
     @State private var itemComments: [String]
     @State private var comment: String
 
     init(entry: InboxEntry) {
         self.entry = entry
+        // Open decided suggestions on the chosen one.
+        _itemIndex = State(initialValue: entry.response?.choice ?? 0)
         let count = entry.request.items.count
         let saved = entry.response?.items.map { $0.comment ?? "" } ?? []
         _itemComments = State(initialValue: saved.count == count ? saved : Array(repeating: "", count: count))
@@ -20,6 +22,12 @@ struct RequestDetailView: View {
     private var request: ReviewRequest { entry.request }
     private var items: [ReviewItem] { request.items }
     private var isReadOnly: Bool { !entry.isPending }
+    private var isSuggestions: Bool { request.mode == .suggestions }
+
+    /// "Option 2" for suggestions, the file name for proof.
+    private func itemTitle(_ index: Int) -> String {
+        isSuggestions ? "Option \(index + 1)" : items[index].name
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,7 +61,7 @@ struct RequestDetailView: View {
                 Spacer()
                 if let response = entry.response {
                     Label {
-                        Text("\(response.status.label), \(response.respondedAt.formatted(.relative(presentation: .named)))")
+                        Text("\(response.summary(mode: request.mode)), \(response.respondedAt.formatted(.relative(presentation: .named)))")
                     } icon: {
                         StatusIcon(status: response.status)
                     }
@@ -96,12 +104,17 @@ struct RequestDetailView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                        let isChoice = entry.response?.status == .chosen && entry.response?.choice == index
                         Button { itemIndex = index } label: {
-                            Label("\(index + 1). \(item.name)", systemImage: item.kind.systemImage)
-                                .lineLimit(1)
+                            Label(
+                                isSuggestions ? "Option \(index + 1): \(item.name)" : "\(index + 1). \(item.name)",
+                                systemImage: isChoice ? "checkmark.circle.fill" : item.kind.systemImage
+                            )
+                            .lineLimit(1)
                         }
                         .buttonStyle(.bordered)
-                        .tint(index == itemIndex ? .accentColor : nil)
+                        .tint(index == itemIndex ? .accentColor : (isChoice ? .green : nil))
+                        .modifier(NumberShortcut(index: index))
                         .overlay(alignment: .topTrailing) {
                             if !itemComments[index].isEmpty {
                                 Circle().fill(.orange).frame(width: 6, height: 6).offset(x: 2, y: -2)
@@ -127,7 +140,7 @@ struct RequestDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             if items.indices.contains(itemIndex) {
                 TextField(
-                    "Comment on \(items[itemIndex].name)",
+                    "Comment on \(itemTitle(itemIndex))",
                     text: $itemComments[itemIndex],
                     axis: .vertical
                 )
@@ -136,7 +149,18 @@ struct RequestDetailView: View {
             TextField("Overall comment", text: $comment, axis: .vertical)
                 .lineLimit(1 ... 6)
 
-            if !isReadOnly {
+            if !isReadOnly, isSuggestions {
+                HStack {
+                    Spacer()
+                    Button("Reject All", role: .destructive) { respond(.rejected) }
+                        .keyboardShortcut(.delete, modifiers: [.command, .shift])
+                        .help("⇧⌘⌫")
+                    Button("Choose Option \(itemIndex + 1)") { respond(.chosen, choice: itemIndex) }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .buttonStyle(.borderedProminent)
+                        .help("⌘↩ chooses the option you're looking at")
+                }
+            } else if !isReadOnly {
                 HStack {
                     Spacer()
                     Button("Reject", role: .destructive) { respond(.rejected) }
@@ -157,8 +181,23 @@ struct RequestDetailView: View {
         .padding()
     }
 
-    private func respond(_ status: ReviewStatus) {
-        model.respond(to: entry, status: status, comment: comment, itemComments: itemComments)
+    private func respond(_ status: ReviewStatus, choice: Int? = nil) {
+        model.respond(to: entry, status: status, choice: choice, comment: comment, itemComments: itemComments)
+    }
+}
+
+/// ⌘1 to ⌘9 select the first nine items.
+private struct NumberShortcut: ViewModifier {
+    let index: Int
+
+    func body(content: Content) -> some View {
+        if index < 9 {
+            content
+                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                .help("⌘\(index + 1)")
+        } else {
+            content
+        }
     }
 }
 
