@@ -38,6 +38,11 @@ test:
     fi
     {{ swift }} test "${flags[@]}"
 
+# Render Resources/AppIcon.png from scripts/render-icon.py with the flake's Blender
+icon:
+    blender="$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#blender)/bin/blender"; \
+      "$blender" --background --factory-startup --python scripts/render-icon.py
+
 # Run the app without bundling it
 run:
     {{ swift }} run ProveIt
@@ -56,7 +61,7 @@ bundle: build
     cp "$bin/ProveIt" "{{ bundle }}/Contents/MacOS/ProveIt"
     cp Resources/Info.plist "{{ bundle }}/Contents/Info.plist"
     env -u SDKROOT -u DEVELOPER_DIR /usr/bin/xcrun swift scripts/make-icns.swift \
-      Resources/AppIcon.svg "{{ bundle }}/Contents/Resources/AppIcon.icns"
+      Resources/AppIcon.png "{{ bundle }}/Contents/Resources/AppIcon.icns"
     codesign --force --sign - "{{ bundle }}"
     echo "Built {{ bundle }}"
 
@@ -141,10 +146,10 @@ ui-test: bundle
     export PROVE_IT_HOME="$(mktemp -d)"
     trap 'rm -rf "$PROVE_IT_HOME"' EXIT
     send() { "$bin/prove-it" "$@" --agent ui-test --no-open >/dev/null; sleep 1.1; }
-    send send Tests/UI/fixtures/screen.png Resources/AppIcon.svg Sources/ProveItCore/Inbox.swift --title proof
+    send send Tests/UI/fixtures/screen.png Tests/UI/fixtures/icon.svg Sources/ProveItCore/Inbox.swift --title proof
     send send Tests/UI/fixtures/clip.mp4 --title video
     for color in 4f46e5 059669 e11d48; do
-      sed "s/F472B6/$color/" Resources/AppIcon.svg > "$PROVE_IT_HOME/icon-$color.svg"
+      sed "s/F472B6/$color/" Tests/UI/fixtures/icon.svg > "$PROVE_IT_HOME/icon-$color.svg"
     done
     send suggest "$PROVE_IT_HOME"/icon-4f46e5.svg "$PROVE_IT_HOME"/icon-059669.svg "$PROVE_IT_HOME"/icon-e11d48.svg --title suggestions
     send send --text "Something to reject" --title reject

@@ -1,14 +1,14 @@
-// Renders an SVG app icon into an .icns file with every size macOS uses.
+// Renders an app icon image into an .icns file with every size macOS uses.
 //
-//     swift scripts/make-icns.swift Resources/AppIcon.svg AppIcon.icns
+//     swift scripts/make-icns.swift Resources/AppIcon.png AppIcon.icns
 //
-// The SVG should be a 1024x1024 canvas laid out on the macOS icon grid.
+// The image should be a 1024x1024 canvas laid out on the macOS icon grid.
 
 import AppKit
 
 let arguments = CommandLine.arguments
 guard arguments.count == 3 else {
-    FileHandle.standardError.write(Data("usage: make-icns <input.svg> <output.icns>\n".utf8))
+    FileHandle.standardError.write(Data("usage: make-icns <input-image> <output.icns>\n".utf8))
     exit(64)
 }
 let input = URL(fileURLWithPath: arguments[1])
