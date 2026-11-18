@@ -117,8 +117,10 @@ final class InboxModel {
         hasLoaded = true
 
         guard let app = NSApp else { return }
+        // A critical request keeps the Dock icon bouncing until the app is
+        // activated. An informational one bounces once.
         if !isFirstLoad, !arrived.isEmpty, !app.isActive {
-            app.requestUserAttention(.informationalRequest)
+            app.requestUserAttention(.criticalRequest)
         }
         app.dockTile.badgeLabel = pending.isEmpty ? nil : "\(pending.count)"
     }
