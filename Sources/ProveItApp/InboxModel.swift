@@ -16,11 +16,29 @@ enum CommentField: Hashable {
     case overall
 }
 
+/// Where a drawing sits: on an image or SVG, or on one frame of a video.
+enum DrawingPlace: Hashable {
+    case image
+    /// Counted from 1, like the frame counter under the video.
+    case frame(Int)
+}
+
+/// The reviewer's feedback on one item, not sent yet.
+struct ItemDraft: Equatable {
+    var comment = ""
+    var drawings: [DrawingPlace: Drawing] = [:]
+
+    var hasFeedback: Bool {
+        !comment.isEmpty || drawings.values.contains { !$0.isEmpty }
+    }
+}
+
 /// What the reviewer has entered for a review but not sent yet. Kept per
-/// review so switching reviews doesn't lose comments.
+/// review so switching reviews doesn't lose comments or drawings.
 struct ReviewDraft: Equatable {
     var itemIndex: Int
-    var itemComments: [String]
+    /// Lines up with the request's items.
+    var items: [ItemDraft]
     var comment: String
     /// The agent's message shows one line until the reviewer expands it, so
     /// a long message doesn't shrink the item.
@@ -59,6 +77,12 @@ final class InboxModel {
 
     /// The video on screen, for keyboard playback control.
     @ObservationIgnored var activePlayback: VideoPlayback?
+    /// Where the drawing canvas is in the window, with the origin at the top
+    /// left. The UI test harness drags across it.
+    @ObservationIgnored var canvasFrame: CGRect?
+    /// Reviews whose response is being written. Their annotations take a
+    /// moment to render.
+    @ObservationIgnored private(set) var responding: Set<String> = []
     @ObservationIgnored var keyMonitor: Any?
     @ObservationIgnored private var watcher: DirectoryWatcher?
     @ObservationIgnored private var knownPending: Set<String> = []
@@ -133,10 +157,10 @@ final class InboxModel {
         if let draft = drafts[entry.id] { return draft }
         // Reviewed requests show what was sent, opened on the chosen suggestion.
         let count = entry.request.items.count
-        let saved = entry.response?.items.map { $0.comment ?? "" } ?? []
+        let saved = entry.response?.items.map { ItemDraft(comment: $0.comment ?? "") } ?? []
         return ReviewDraft(
             itemIndex: entry.response?.choice ?? 0,
-            itemComments: saved.count == count ? saved : Array(repeating: "", count: count),
+            items: saved.count == count ? saved : Array(repeating: ItemDraft(), count: count),
             comment: entry.response?.comment ?? ""
         )
     }
@@ -184,32 +208,126 @@ final class InboxModel {
         updateDraft(for: entry) { $0.itemIndex = clamped }
     }
 
+    // MARK: - Drawing
+
+    /// Where a stroke drawn now would go: the image or SVG on screen, or the
+    /// paused frame of the video on screen. Nil for reviewed requests.
+    var currentDrawingPlace: DrawingPlace? {
+        guard selectedEntry?.isPending == true, let item = selectedItem else { return nil }
+        switch item.kind {
+        case .image: return .image
+        case .svg: return showsSVGSource ? nil : .image
+        case .video:
+            guard let playback = activePlayback, !playback.isPlaying,
+                  let frame = playback.timing?.frame(at: playback.currentTime) else { return nil }
+            return .frame(frame)
+        case .text, .code: return nil
+        }
+    }
+
+    /// The drawing at `place` on the item on screen.
+    func drawing(at place: DrawingPlace) -> Drawing {
+        guard let entry = selectedEntry else { return Drawing() }
+        let draft = draft(for: entry)
+        return draft.items[draft.itemIndex].drawings[place] ?? Drawing()
+    }
+
+    /// Frames of the video on screen that have a drawing, in order.
+    var drawnFrames: [Int] {
+        guard let entry = selectedEntry else { return [] }
+        let draft = draft(for: entry)
+        return draft.items[draft.itemIndex].drawings.compactMap { place, drawing in
+            if case .frame(let frame) = place, !drawing.isEmpty { frame } else { nil }
+        }
+        .sorted()
+    }
+
+    func addStroke(_ stroke: Stroke, at place: DrawingPlace) {
+        changeDrawing(at: place) { $0.strokes.append(stroke) }
+    }
+
+    func clearDrawing(at place: DrawingPlace) {
+        changeDrawing(at: place) { $0.strokes.removeAll() }
+    }
+
+    /// Removes the last stroke on the image or frame on screen. Returns false
+    /// when there is nothing to remove.
+    func removeLastStroke() -> Bool {
+        guard let place = currentDrawingPlace, !drawing(at: place).isEmpty else { return false }
+        changeDrawing(at: place) { _ = $0.strokes.popLast() }
+        return true
+    }
+
+    private func changeDrawing(at place: DrawingPlace, _ change: (inout Drawing) -> Void) {
+        guard let entry = selectedEntry, entry.isPending else { return }
+        updateDraft(for: entry) { draft in
+            var drawing = draft.items[draft.itemIndex].drawings[place] ?? Drawing()
+            change(&drawing)
+            draft.items[draft.itemIndex].drawings[place] = drawing.isEmpty ? nil : drawing
+        }
+    }
+
     // MARK: - Responding
 
-    /// Writes the response and moves on to the next pending review, or clears
-    /// the selection when none are left. `status` comes from one of
-    /// `responseActions(for: entry)`. `chosen` chooses the item on screen.
+    /// Writes the drawings and the response, then moves on to the next pending
+    /// review, or clears the selection when none are left. `status` comes from
+    /// one of `responseActions(for: entry)`. `chosen` chooses the item on screen.
     func respond(to entry: InboxEntry, status: ReviewStatus) {
-        guard entry.isPending else { return }
+        guard entry.isPending, !responding.contains(entry.id) else { return }
+        responding.insert(entry.id)
         let draft = draft(for: entry)
-        let response = inbox.makeResponse(
-            for: entry.request,
-            status: status,
-            choice: status == .chosen ? draft.itemIndex : nil,
-            comment: draft.comment,
-            itemComments: draft.itemComments
-        )
-        do {
-            try inbox.writeResponse(response)
-        } catch {
-            errorMessage = "Couldn't save the response: \(error.localizedDescription)"
-            return
+        Task {
+            defer { responding.remove(entry.id) }
+            do {
+                let annotations = try await writeAnnotations(for: entry.request, draft: draft)
+                let response = inbox.makeResponse(
+                    for: entry.request,
+                    status: status,
+                    choice: status == .chosen ? draft.itemIndex : nil,
+                    comment: draft.comment,
+                    itemComments: draft.items.map(\.comment),
+                    itemAnnotations: annotations
+                )
+                try inbox.writeResponse(response)
+            } catch {
+                errorMessage = "Couldn't save the response: \(error.localizedDescription)"
+                return
+            }
+            focus = nil
+            drafts[entry.id] = nil
+            let next = pending.first { $0.id != entry.id }?.id
+            reload()
+            if selection == entry.id {
+                selection = next
+            }
         }
-        focus = nil
-        drafts[entry.id] = nil
-        let next = pending.first { $0.id != entry.id }?.id
-        reload()
-        selection = next
+    }
+
+    /// Writes a PNG for every drawing in `draft`, lined up with the items.
+    private func writeAnnotations(for request: ReviewRequest, draft: ReviewDraft) async throws -> [[Annotation]] {
+        var result: [[Annotation]] = []
+        for (index, item) in request.items.enumerated() {
+            let url = inbox.fileURL(for: item, requestID: request.id)
+            var annotations: [Annotation] = []
+            for (place, drawing) in draft.items[index].drawings.sorted(by: { $0.key.order < $1.key.order }) {
+                switch place {
+                case .image:
+                    guard let image = MediaImage.load(url, kind: item.kind) else {
+                        throw InboxError.cantRenderDrawing(item.name)
+                    }
+                    annotations.append(try inbox.writeAnnotation(
+                        drawing, onto: image, item: item, index: index, requestID: request.id
+                    ))
+                case .frame(let frame):
+                    let (image, time) = try await MediaImage.loadFrame(frame, of: url)
+                    annotations.append(try inbox.writeAnnotation(
+                        drawing, onto: image, item: item, index: index, frame: frame, time: time, requestID: request.id
+                    ))
+                }
+            }
+            result.append(annotations)
+        }
+        return result
     }
 
     func trash(ids: Set<String>) {

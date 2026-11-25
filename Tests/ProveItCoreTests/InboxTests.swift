@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import ProveItCore
 import Testing
@@ -120,6 +121,42 @@ struct InboxTests {
         #expect(request.items.count == 1)
     }
 
+    @Test func annotationsDrawOnTheItemAndGoInTheResponse() throws {
+        let root = try temporaryDirectory()
+        let inbox = Inbox(root: root)
+        let request = try inbox.submit(title: "x", sources: [.text("a", name: "a.txt"), .text("b", name: "clip v2.txt")])
+        let white = try #require(solidImage(width: 200, height: 100))
+        // A horizontal line through the middle, 10% of the width thick.
+        let drawing = Drawing(strokes: [Stroke(points: [CGPoint(x: 0.25, y: 0.5), CGPoint(x: 0.75, y: 0.5)], width: 0.1)])
+
+        let annotation = try inbox.writeAnnotation(
+            drawing, onto: white, item: request.items[1], index: 1, frame: 12, time: 0.4, requestID: request.id
+        )
+        #expect(annotation.file.hasSuffix("/\(request.id)/annotations/1-clip_v2-frame-12.png"))
+        #expect(annotation.frame == 12)
+
+        let png = try #require(PNG.loadImage(at: URL(fileURLWithPath: annotation.file)))
+        #expect(png.width == 200 && png.height == 100)
+        #expect(pixel(of: png, x: 100, y: 50) == [255, 46, 38])
+        #expect(pixel(of: png, x: 100, y: 10) == [255, 255, 255])
+
+        let response = inbox.makeResponse(
+            for: request, status: .approved, comment: nil, itemComments: [], itemAnnotations: [[], [annotation]]
+        )
+        #expect(response.items.map(\.annotations) == [nil, [annotation]])
+        try inbox.writeResponse(response)
+        #expect(inbox.loadResponse(id: request.id)?.items[1].annotations == [annotation])
+    }
+
+    @Test func readsVersion2Responses() throws {
+        let json = """
+        {"version": 2, "id": "x", "status": "approved", "responded_at": "2025-01-16T15:30:12Z",
+         "items": [{"index": 0, "name": "a.png", "kind": "image", "file": "/a.png"}]}
+        """
+        let response = try InboxJSON.decoder().decode(ReviewResponse.self, from: Data(json.utf8))
+        #expect(response.items[0].annotations == nil)
+    }
+
     @Test func responseUsesSnakeCase() throws {
         let response = ReviewResponse(
             id: "x",
@@ -139,4 +176,25 @@ private func temporaryDirectory() throws -> URL {
         .appending(path: "prove-it-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
+}
+
+private func solidImage(width: Int, height: Int) -> CGImage? {
+    let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )
+    context?.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+    context?.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return context?.makeImage()
+}
+
+/// The RGB of the pixel at `x`, `y`, counted from the top left.
+private func pixel(of image: CGImage, x: Int, y: Int) -> [UInt8] {
+    var data = [UInt8](repeating: 0, count: 4)
+    let context = CGContext(
+        data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )
+    context?.draw(image, in: CGRect(x: -x, y: y - image.height + 1, width: image.width, height: image.height))
+    return Array(data[0 ..< 3])
 }

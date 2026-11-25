@@ -158,7 +158,7 @@ struct RequestDetailView: View {
                         .modifier(ItemTabStyle(isOnScreen: isOnScreen, isChoice: isChoice))
                         .modifier(NumberShortcut(index: index))
                         .overlay(alignment: .topTrailing) {
-                            if !model.draft(for: entry).itemComments[index].isEmpty {
+                            if model.draft(for: entry).items[index].hasFeedback {
                                 Circle().fill(.orange).frame(width: 6, height: 6).offset(x: 2, y: -2)
                             }
                         }
@@ -180,8 +180,8 @@ struct RequestDetailView: View {
 
     private var itemComment: Binding<String> {
         Binding(
-            get: { model.draft(for: entry).itemComments[itemIndex] },
-            set: { value in model.updateDraft(for: entry) { $0.itemComments[$0.itemIndex] = value } }
+            get: { model.draft(for: entry).items[itemIndex].comment },
+            set: { value in model.updateDraft(for: entry) { $0.items[$0.itemIndex].comment = value } }
         )
     }
 

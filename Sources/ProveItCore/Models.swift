@@ -113,20 +113,25 @@ public struct ItemFeedback: Codable, Sendable, Hashable {
     /// Absolute path to the copy of the item that was reviewed.
     public var file: String
     public var comment: String?
+    /// PNGs of the item with the reviewer's drawings on them. One for an image
+    /// or SVG, one per frame drawn on for a video. Nil when there are none.
+    public var annotations: [Annotation]?
 
-    public init(index: Int, name: String, kind: ItemKind, file: String, comment: String?) {
+    public init(index: Int, name: String, kind: ItemKind, file: String, comment: String?, annotations: [Annotation]? = nil) {
         self.index = index
         self.name = name
         self.kind = kind
         self.file = file
         self.comment = comment
+        self.annotations = annotations
     }
 }
 
 /// Written by the app to `<inbox>/<id>/response.json` when the reviewer is done.
 public struct ReviewResponse: Codable, Sendable, Hashable {
-    /// Version 2 added the `chosen` status and `choice`.
-    public static let currentVersion = 2
+    /// Version 2 added the `chosen` status and `choice`. Version 3 added
+    /// `annotations` on items.
+    public static let currentVersion = 3
 
     public var version: Int
     public var id: String

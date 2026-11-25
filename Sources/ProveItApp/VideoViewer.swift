@@ -1,4 +1,5 @@
 import AVKit
+import ProveItCore
 import SwiftUI
 
 /// The length and frame rate of a video, loaded from its asset.
@@ -7,6 +8,22 @@ struct VideoTiming: Equatable {
     let duration: Double
     /// Frames per second. Nil when the file has no video track.
     let frameRate: Double?
+    /// The size the video shows at, after its rotation. Nil when the file has
+    /// no video track.
+    var size: CGSize?
+
+    static func load(from asset: AVAsset) async -> VideoTiming {
+        let duration = (try? await asset.load(.duration))?.seconds ?? 0
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let (frameRate, naturalSize, transform) = try? await track.load(.nominalFrameRate, .naturalSize, .preferredTransform)
+        else { return VideoTiming(duration: duration, frameRate: nil) }
+        let rotated = naturalSize.applying(transform)
+        return VideoTiming(
+            duration: duration,
+            frameRate: Double(frameRate),
+            size: CGSize(width: abs(rotated.width), height: abs(rotated.height))
+        )
+    }
 
     var frameCount: Int? {
         frameRate.map { max(Int(($0 * duration).rounded()), 1) }
@@ -67,6 +84,11 @@ final class VideoPlayback {
         sync()
     }
 
+    func pause() {
+        player.pause()
+        sync()
+    }
+
     func step(by frames: Int) {
         player.pause()
         player.currentItem?.step(byCount: frames)
@@ -80,10 +102,7 @@ final class VideoPlayback {
 
     private func loadTiming() async {
         guard let asset = player.currentItem?.asset else { return }
-        let duration = (try? await asset.load(.duration))?.seconds ?? 0
-        let track = try? await asset.loadTracks(withMediaType: .video).first
-        let frameRate = try? await track?.load(.nominalFrameRate)
-        timing = VideoTiming(duration: duration, frameRate: frameRate.map(Double.init))
+        timing = await VideoTiming.load(from: asset)
     }
 
     private func sync() {
@@ -94,7 +113,7 @@ final class VideoPlayback {
 
 /// The video with its controls in a bar below it, so they never cover a frame.
 /// The model gets the playback so space, `,` and `.` control it from anywhere
-/// in the window.
+/// in the window. Dragging on the video pauses it and draws on the frame.
 struct VideoViewer: View {
     @Environment(InboxModel.self) private var model
     let url: URL
@@ -103,9 +122,24 @@ struct VideoViewer: View {
     var body: some View {
         VStack(spacing: 0) {
             if let playback {
-                PlayerSurface(player: playback.player)
+                ZStack {
+                    Color.black
+                    if let size = playback.timing?.size {
+                        PlayerSurface(player: playback.player)
+                            .aspectRatio(size, contentMode: .fit)
+                            .overlay {
+                                DrawingCanvas(
+                                    place: playback.timing?.frame(at: playback.currentTime).map(DrawingPlace.frame),
+                                    showsDrawing: !playback.isPlaying,
+                                    onBegin: { playback.pause() }
+                                )
+                            }
+                    } else {
+                        PlayerSurface(player: playback.player)
+                    }
+                }
                 Divider()
-                VideoControls(playback: playback)
+                VideoControls(playback: playback, drawnFrames: model.drawnFrames)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -141,6 +175,8 @@ private struct PlayerSurface: NSViewRepresentable {
 
 private struct VideoControls: View {
     let playback: VideoPlayback
+    /// Frames with a drawing, marked on the slider.
+    let drawnFrames: [Int]
 
     var body: some View {
         let duration = playback.timing?.duration ?? 0
@@ -165,6 +201,7 @@ private struct VideoControls: View {
                 in: 0 ... max(duration, 0.001)
             )
             .controlSize(.small)
+            .overlay { DrawnFrameMarks(frames: drawnFrames, timing: playback.timing) }
             Text(Self.format(duration))
 
             if let timing = playback.timing,
@@ -189,5 +226,30 @@ private struct VideoControls: View {
         let seconds = seconds.isFinite ? max(seconds, 0) : 0
         let minutes = Int(seconds) / 60
         return String(format: "%d:%05.2f", minutes, seconds - Double(minutes * 60))
+    }
+}
+
+/// Red ticks under the slider at the frames that have a drawing.
+private struct DrawnFrameMarks: View {
+    let frames: [Int]
+    let timing: VideoTiming?
+
+    /// How far the slider's track starts from its edges, half the knob.
+    private static let inset = 7.0
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let timing, let frameRate = timing.frameRate, timing.duration > 0 {
+                let track = geometry.size.width - 2 * Self.inset
+                ForEach(frames, id: \.self) { frame in
+                    let start = Double(frame - 1) / frameRate
+                    Capsule()
+                        .fill(Color(cgColor: Drawing.color))
+                        .frame(width: 3, height: 6)
+                        .position(x: Self.inset + track * min(start / timing.duration, 1), y: geometry.size.height + 3)
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

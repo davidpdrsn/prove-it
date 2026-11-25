@@ -20,6 +20,8 @@ enum KeyBindings {
         ("space", "Play or pause a video"),
         (",  .", "Step a video one frame back or forward"),
         ("s", "Show an SVG's source or rendering"),
+        ("drag", "Draw on an image, an SVG or a video frame"),
+        ("delete", "Remove the last line drawn on the image or frame"),
         ("d  u", "Scroll text and code down or up"),
         ("?", "Show these shortcuts"),
     ]
@@ -32,8 +34,10 @@ struct KeyStroke: Sendable {
     var modifiers: NSEvent.ModifierFlags
 
     static let escapeKeyCode: UInt16 = 53
+    static let deleteKeyCode: UInt16 = 51
 
     var isEscape: Bool { keyCode == Self.escapeKeyCode }
+    var isDelete: Bool { keyCode == Self.deleteKeyCode }
 }
 
 extension InboxModel {
@@ -77,6 +81,10 @@ extension InboxModel {
         {
             respond(to: entry, status: action.status)
             return true
+        }
+
+        if key.isDelete {
+            return removeLastStroke()
         }
 
         switch key.characters {

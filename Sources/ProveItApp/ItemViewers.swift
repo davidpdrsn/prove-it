@@ -9,7 +9,7 @@ struct ItemViewer: View {
     var body: some View {
         switch item.kind {
         case .image:
-            ImageViewer(url: url)
+            ImageViewer(url: url, drawingPlace: .image)
         case .svg:
             SVGViewer(url: url)
         case .video:
@@ -21,9 +21,11 @@ struct ItemViewer: View {
 }
 
 /// Shows an image scaled to fit, never larger than its natural size.
-/// NSImage also renders SVG as vectors.
+/// NSImage also renders SVG as vectors. With a `drawingPlace` the reviewer
+/// can draw on it.
 struct ImageViewer: View {
     let url: URL
+    var drawingPlace: DrawingPlace?
     @State private var image: NSImage?
     @State private var failed = false
 
@@ -34,6 +36,11 @@ struct ImageViewer: View {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
+                    .overlay {
+                        if let drawingPlace {
+                            DrawingCanvas(place: drawingPlace)
+                        }
+                    }
                     .frame(maxWidth: image.size.width, maxHeight: image.size.height)
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -70,7 +77,7 @@ struct SVGViewer: View {
             if model.showsSVGSource {
                 TextViewer(url: url)
             } else {
-                ImageViewer(url: url)
+                ImageViewer(url: url, drawingPlace: .image)
             }
         }
     }

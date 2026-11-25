@@ -45,6 +45,8 @@ The app works from the keyboard with single keys, vim style. Press `?` in the ap
 | `z` | Fold or unfold Reviewed. It starts folded |
 | `space`, `,` and `.` | Play or pause a video, step one frame back or forward |
 | `s` | Show an SVG's source or rendering |
+| drag | Draw on an image, an SVG or a video frame. Dragging on a playing video pauses it |
+| `delete` | Remove the last line drawn on the image or frame |
 | `d` / `u` | Scroll text and code down / up |
 
 The comment fields stay disabled until you press `i` or `o` or click one, so letters always act as shortcuts. The ⌘ shortcuts from the menus still work too.
@@ -56,6 +58,7 @@ The CLI and the app share a folder, `~/Library/Application Support/prove-it` (ov
 ```
 inbox/<id>/request.json    written by `prove-it send`
 inbox/<id>/assets/         copies of the files under review
+inbox/<id>/annotations/    PNGs of what you drew, written by the app before the response
 inbox/<id>/response.json   written by the app when you finish a review
 staging/<id>/              requests being assembled before they move into inbox/
 ```
@@ -80,7 +83,6 @@ The Swift compiler comes from the system toolchain, not Nix. Nixpkgs' Swift is o
 ## Roadmap
 
 1. Inbox, viewers, comments, approve and request changes. (done)
-2. Markup on images and SVGs: draw, arrows, text, crop. The response will include a flattened PNG for the agent.
+2. Freehand drawing on images, SVGs and video frames. The response lists a flattened PNG per drawing, with the frame number and time for videos. (done)
 3. Line-range comments on text and code, with syntax highlighting.
-4. Annotate individual video frames. Each one is exported as a PNG with its frame number and timestamp.
-5. Notifications.
+4. Notifications.

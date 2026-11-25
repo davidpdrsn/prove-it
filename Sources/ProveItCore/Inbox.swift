@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public enum InboxError: LocalizedError, Equatable {
@@ -6,6 +7,7 @@ public enum InboxError: LocalizedError, Equatable {
     case missingFile(String)
     case unsupportedFile(String)
     case notFound(String)
+    case cantRenderDrawing(String)
 
     public var errorDescription: String? {
         switch self {
@@ -19,6 +21,8 @@ public enum InboxError: LocalizedError, Equatable {
             "Unsupported file: \(path). Send images, mp4/mov/m4v videos, svg, or text and code files."
         case .notFound(let id):
             "No review with id \(id)."
+        case .cantRenderDrawing(let name):
+            "Couldn't draw on \(name)."
         }
     }
 }
@@ -29,6 +33,7 @@ public enum InboxError: LocalizedError, Equatable {
 ///
 ///     <root>/inbox/<id>/request.json   written by the CLI
 ///     <root>/inbox/<id>/assets/...     copies of the files under review
+///     <root>/inbox/<id>/annotations/   PNGs of the reviewer's drawings, written by the app
 ///     <root>/inbox/<id>/response.json  written by the app when the review is done
 ///     <root>/staging/<id>/             requests being assembled
 ///
@@ -70,6 +75,15 @@ public struct Inbox: Sendable {
 
     public func fileURL(for item: ReviewItem, requestID: String) -> URL {
         directory(for: requestID).appending(path: item.file)
+    }
+
+    /// Where the app writes the PNG of item `index` with the reviewer's
+    /// drawing, for example `annotations/0-screen.png` or
+    /// `annotations/1-clip-frame-12.png`. `frame` is the video frame, from 1.
+    func annotationURL(for item: ReviewItem, index: Int, frame: Int?, requestID: String) -> URL {
+        let stem = Self.sanitize((item.name as NSString).deletingPathExtension)
+        let name = frame.map { "\(index)-\(stem)-frame-\($0).png" } ?? "\(index)-\(stem).png"
+        return directory(for: requestID).appending(path: "annotations/\(name)")
     }
 
     public func ensureDirectories() throws {
@@ -183,6 +197,28 @@ public struct Inbox: Sendable {
 
     // MARK: - Responding
 
+    /// Draws `drawing` onto `image`, which is item `index` or the video frame
+    /// `frame` of it, and writes the result as a PNG. Write every annotation
+    /// before the response, because agents read the response as soon as it
+    /// exists.
+    public func writeAnnotation(
+        _ drawing: Drawing,
+        onto image: CGImage,
+        item: ReviewItem,
+        index: Int,
+        frame: Int? = nil,
+        time: Double? = nil,
+        requestID: String
+    ) throws -> Annotation {
+        guard let rendered = drawing.render(onto: image), let data = PNG.data(of: rendered) else {
+            throw InboxError.cantRenderDrawing(item.name)
+        }
+        let url = annotationURL(for: item, index: index, frame: frame, requestID: requestID)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        return Annotation(file: url.path, frame: frame, time: time)
+    }
+
     public func writeResponse(_ response: ReviewResponse) throws {
         try InboxJSON.encoder().encode(response).write(to: responseURL(for: response.id), options: .atomic)
     }
@@ -190,21 +226,25 @@ public struct Inbox: Sendable {
     /// Builds a response with an absolute path and comment for every item in `request`.
     /// `itemComments` lines up with `request.items`. Blank comments become nil.
     /// `choice` is the index of the chosen item for a `chosen` status.
+    /// `itemAnnotations` also lines up with `request.items`.
     public func makeResponse(
         for request: ReviewRequest,
         status: ReviewStatus,
         choice: Int? = nil,
         comment: String?,
         itemComments: [String?],
+        itemAnnotations: [[Annotation]] = [],
         now: Date = Date()
     ) -> ReviewResponse {
         let items = request.items.enumerated().map { index, item in
-            ItemFeedback(
+            let annotations = index < itemAnnotations.count ? itemAnnotations[index] : []
+            return ItemFeedback(
                 index: index,
                 name: item.name,
                 kind: item.kind,
                 file: fileURL(for: item, requestID: request.id).path,
-                comment: index < itemComments.count ? Self.nonBlank(itemComments[index]) : nil
+                comment: index < itemComments.count ? Self.nonBlank(itemComments[index]) : nil,
+                annotations: annotations.isEmpty ? nil : annotations
             )
         }
         return ReviewResponse(

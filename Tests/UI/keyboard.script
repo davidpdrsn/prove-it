@@ -35,6 +35,22 @@ snap 04-comments
 expect item-comment The colors are off
 expect comment Looks good otherwise
 
+# Dragging draws on an image or SVG, delete removes the last line. Each
+# item keeps its own drawing.
+drag 0.3,0.3 0.5,0.5 0.7,0.3
+drag 0.2,0.8 0.8,0.8
+expect strokes 2
+key delete
+expect strokes 1
+snap 04b-drawn-image
+key 2
+expect strokes 0
+drag 0.2,0.2 0.8,0.8
+expect strokes 1
+snap 04c-drawn-svg
+key 1
+expect strokes 1
+
 # j and k move between reviews. Comments survive switching.
 key j
 expect title video
@@ -45,6 +61,7 @@ expect item-comment The colors are off
 # a approves and moves on. Reviewed stays folded.
 key a
 expect response proof: approved
+expect annotations proof: 2
 expect title video
 expect reviewed-expanded no
 snap 05-after-approve
@@ -67,8 +84,26 @@ key space
 expect playing yes
 key space
 expect playing no
+
+# Dragging on a video draws on the frame on screen. Other frames don't show
+# it, and a red tick under the slider marks it.
+drag 0.3,0.4 0.6,0.4 0.6,0.7
+expect strokes 1
+snap 06b-drawn-frame
+key .
+expect strokes 0
+key ,
+expect strokes 1
+# Dragging on a playing video pauses it first.
+key space
+expect playing yes
+drag 0.1,0.1 0.2,0.2
+expect playing no
+expect strokes 1
+snap 06c-two-drawn-frames
 key r
 expect response video: changes_requested
+expect annotations video: 2
 
 # 2 shows the second suggestion, a chooses it.
 expect title suggestions

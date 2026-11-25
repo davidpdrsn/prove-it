@@ -16,6 +16,8 @@ import SwiftUI
 ///
 ///     key l l esc space     press keys, words like `esc` and `space` name keys
 ///     type some text        type into the focused text field
+///     drag 0.2,0.3 0.5,0.6  drag the mouse across the drawing canvas, in
+///                           fractions of its width and height from the top left
 ///     snap 01-name          write <out>/01-name.png
 ///     wait 0.5              let the UI settle
 ///     state                 print the selection, focus and folding
@@ -29,7 +31,11 @@ import SwiftUI
 ///     expect frame <n> / <count>
 ///     expect item-comment <text>
 ///     expect comment <text>
+///     expect strokes <n>    strokes on the image or frame on screen
 ///     expect response <title>: <status> [choice]
+///     expect annotations <title>: <n>
+///                           the response lists n annotations and their files
+///                           exist. Copies them to <out>/annotations.
 @MainActor
 enum Harness {
     static func run() -> Never {
@@ -185,6 +191,8 @@ private struct Runner {
             }
             textView.insertText(rest, replacementRange: textView.selectedRange())
             Harness.spin(0.2)
+        case "drag":
+            drag(rest, lineNumber: lineNumber)
         case "snap":
             snap(rest)
         case "state":
@@ -207,6 +215,7 @@ private struct Runner {
         let stroke = switch token {
         case "esc": KeyStroke(characters: "\u{1b}", keyCode: KeyStroke.escapeKeyCode, modifiers: [])
         case "space": KeyStroke(characters: " ", keyCode: 49, modifiers: [])
+        case "delete": KeyStroke(characters: "\u{7f}", keyCode: KeyStroke.deleteKeyCode, modifiers: [])
         case "?": KeyStroke(characters: "?", keyCode: 44, modifiers: .shift)
         default: KeyStroke(characters: token, keyCode: 0, modifiers: [])
         }
@@ -219,6 +228,56 @@ private struct Runner {
             }
         }
         Harness.spin(0.25)
+        // Responses render their annotations before they are written.
+        let deadline = Date().addingTimeInterval(5)
+        while !model.responding.isEmpty, Date() < deadline {
+            Harness.spin(0.05)
+        }
+    }
+
+    /// Sends mouse down, drags and mouse up to the view under the first
+    /// point, the way a real drag arrives. `NSWindow.sendEvent` drops mouse
+    /// events for a window that was never on screen, so they go to the view.
+    private mutating func drag(_ rest: String, lineNumber: Int) {
+        guard let canvas = model.canvasFrame, let contentView = window.contentView else {
+            report(false, lineNumber, "drag: no drawing canvas on screen")
+            return
+        }
+        let points = rest.split(separator: " ").compactMap { pair -> CGPoint? in
+            let parts = pair.split(separator: ",").compactMap { Double($0) }
+            guard parts.count == 2 else { return nil }
+            // Window coordinates start at the bottom left.
+            return CGPoint(
+                x: canvas.minX + parts[0] * canvas.width,
+                y: contentView.bounds.height - (canvas.minY + parts[1] * canvas.height)
+            )
+        }
+        guard points.count >= 2 else { Harness.fail("line \(lineNumber): drag needs at least two points") }
+        // Several small steps per segment, like a real mouse.
+        var path = [points[0]]
+        for (from, to) in zip(points, points.dropFirst()) {
+            for step in 1 ... 8 {
+                let t = Double(step) / 8
+                path.append(CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
+            }
+        }
+        for (index, point) in path.enumerated() {
+            let type: NSEvent.EventType = index == 0 ? .leftMouseDown : index == path.count - 1 ? .leftMouseUp : .leftMouseDragged
+            if let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            ) {
+                let target = window.contentView?.superview?.hitTest(path[0])
+                switch type {
+                case .leftMouseDown: target?.mouseDown(with: event)
+                case .leftMouseUp: target?.mouseUp(with: event)
+                default: target?.mouseDragged(with: event)
+                }
+            }
+            Harness.spin(0.01)
+        }
+        Harness.spin(0.2)
     }
 
     private func snap(_ name: String) {
@@ -272,11 +331,27 @@ private struct Runner {
             cg.scaleBy(x: 1, y: -1)
         }
         layer.render(in: cg)
-        // Rendering layers leaves video black. Draw each player's current frame.
+        // Rendering layers leaves video black. Draw each player's current frame,
+        // and the drawing on that frame over it.
         for playerView in subviews(of: view, ofType: AVPlayerView.self) {
             if let player = playerView.player, let frame = currentFrame(of: player) {
                 cg.draw(frame, in: playerView.convert(playerView.videoBounds, to: view))
             }
+        }
+        if model.selectedItem?.kind == .video, let canvas = model.canvasFrame, let place = model.currentDrawingPlace {
+            cg.saveGState()
+            // The canvas frame starts at the top left, the context at the bottom left.
+            cg.translateBy(x: canvas.minX, y: size.height - canvas.minY)
+            cg.scaleBy(x: 1, y: -1)
+            cg.setStrokeColor(Drawing.color)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            for stroke in model.drawing(at: place).strokes {
+                cg.setLineWidth(stroke.width * canvas.width)
+                cg.addPath(Drawing.path(of: stroke, in: canvas.size))
+                cg.strokePath()
+            }
+            cg.restoreGState()
         }
         // The window server draws Liquid Glass and what's inside it, such as
         // the sidebar. Draw the sidebar's outline view in place instead.
@@ -376,9 +451,27 @@ private struct Runner {
             let frame = playback.flatMap { timing?.frame(at: $0.currentTime) }
             actual = frame.map { "\($0) / \(timing?.frameCount ?? 0)" } ?? "-"
         case "item-comment":
-            actual = entry.map { model.draft(for: $0).itemComments[model.draft(for: $0).itemIndex] } ?? "-"
+            actual = entry.map { model.draft(for: $0).items[model.draft(for: $0).itemIndex].comment } ?? "-"
         case "comment":
             actual = entry.map { model.draft(for: $0).comment } ?? "-"
+        case "strokes":
+            actual = model.currentDrawingPlace.map { String(model.drawing(at: $0).strokes.count) } ?? "-"
+        case "annotations":
+            let parts = value.components(separatedBy: ": ")
+            let match = (model.pending + model.reviewed).first { $0.request.title == parts[0] }
+            let annotations = match.flatMap { model.inbox.loadResponse(id: $0.id) }?.items.flatMap { $0.annotations ?? [] } ?? []
+            let copies = out.appending(path: "annotations", directoryHint: .isDirectory)
+            try? FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+            var missing = 0
+            for annotation in annotations {
+                let file = URL(fileURLWithPath: annotation.file)
+                let copy = copies.appending(path: file.lastPathComponent)
+                try? FileManager.default.removeItem(at: copy)
+                if (try? FileManager.default.copyItem(at: file, to: copy)) == nil { missing += 1 }
+            }
+            actual = missing == 0 ? String(annotations.count) : "\(annotations.count), \(missing) missing"
+            report(actual == parts.dropFirst().joined(separator: ": "), lineNumber, "expect annotations \(value), got \(actual)")
+            return
         case "response":
             // `response <title>: <status> [choice]`
             let parts = value.components(separatedBy: ": ")
