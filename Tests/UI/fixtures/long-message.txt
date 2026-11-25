@@ -1,0 +1,10 @@
+The video shows the login flow after the fix. Before the fix, clicking Log in did nothing because the click handler was attached before the button existed in the DOM, so the listener was bound to nothing and the console stayed empty.
+
+What changed: the handler is now attached in the component's mount callback, after the button renders. I also added a regression test that clicks the button and asserts the dashboard route loads.
+
+Please check:
+1. The dashboard appears right after the click, with no flash of the login form.
+2. The loading spinner on the button shows while the request is in flight.
+3. Pressing Enter in the password field submits the form the same way.
+
+I tested in Safari and Chrome on macOS. I didn't test Firefox.

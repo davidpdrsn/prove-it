@@ -146,8 +146,9 @@ ui-test: bundle
     export PROVE_IT_HOME="$(mktemp -d)"
     trap 'rm -rf "$PROVE_IT_HOME"' EXIT
     send() { "$bin/prove-it" "$@" --agent ui-test --no-open >/dev/null; sleep 1.1; }
-    send send Tests/UI/fixtures/screen.png Tests/UI/fixtures/icon.svg Sources/ProveItCore/Inbox.swift --title proof
-    send send Tests/UI/fixtures/clip.mp4 --title video
+    send send Tests/UI/fixtures/screen.png Tests/UI/fixtures/icon.svg Sources/ProveItCore/Inbox.swift --title proof \
+      --message "Check the colors."
+    send send Tests/UI/fixtures/clip.mp4 --title video --message "$(cat Tests/UI/fixtures/long-message.txt)"
     for color in 4f46e5 059669 e11d48; do
       sed "s/F472B6/$color/" Tests/UI/fixtures/icon.svg > "$PROVE_IT_HOME/icon-$color.svg"
     done

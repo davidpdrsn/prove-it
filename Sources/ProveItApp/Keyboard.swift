@@ -15,6 +15,7 @@ enum KeyBindings {
         ("i", "Comment on the item on screen"),
         ("o", "Write the overall comment"),
         ("esc", "Stop typing"),
+        ("m", "Show or hide the full message"),
         ("z", "Fold or unfold Reviewed"),
         ("space", "Play or pause a video"),
         (",  .", "Step a video one frame back or forward"),
@@ -85,6 +86,7 @@ extension InboxModel {
         case "l": selectItem(offset: 1)
         case "i": startEditing(.item)
         case "o": startEditing(.overall)
+        case "m": return toggleMessage()
         case "z": reviewedExpanded.toggle()
         case " ": return togglePlayback()
         case ",": return stepVideo(by: -1)

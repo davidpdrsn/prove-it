@@ -65,8 +65,7 @@ struct RequestDetailView: View {
                 }
             }
             if let message = request.message, !message.isEmpty {
-                Text(message)
-                    .textSelection(.enabled)
+                messageView(message)
             }
             Text(metadata)
                 .font(.caption)
@@ -75,6 +74,47 @@ struct RequestDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
+    }
+
+    /// The full message when expanded. Otherwise its first line, with a
+    /// button to expand it when the line doesn't show all of it.
+    @ViewBuilder
+    private func messageView(_ message: String) -> some View {
+        let firstLine = message.prefix { !$0.isNewline }
+        if model.draft(for: entry).messageExpanded {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(message)
+                    .textSelection(.enabled)
+                messageToggle("Show less")
+            }
+        } else if firstLine.count < message.count {
+            collapsedMessage(String(firstLine))
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text(message)
+                    .textSelection(.enabled)
+                    .fixedSize()
+                collapsedMessage(message)
+            }
+        }
+    }
+
+    private func collapsedMessage(_ line: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(line)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .textSelection(.enabled)
+            messageToggle("Show more")
+                .layoutPriority(1)
+        }
+    }
+
+    private func messageToggle(_ title: String) -> some View {
+        Button(title) { _ = model.toggleMessage() }
+            .buttonStyle(.link)
+            .font(.callout)
+            .help("Show or hide the full message (m)")
     }
 
     private var metadata: String {

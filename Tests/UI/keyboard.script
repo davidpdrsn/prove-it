@@ -1,6 +1,6 @@
 # Keyboard-only review of four requests. Run with `just ui-test`.
-# The inbox holds, oldest first: "proof" (png, svg, swift), "video",
-# "suggestions" (3 svgs) and "reject" (text).
+# The inbox holds, oldest first: "proof" (png, svg, swift, short message),
+# "video" (long message), "suggestions" (3 svgs) and "reject" (text).
 
 # Starts on the oldest pending review, with no text field taking the keys.
 snap 01-start
@@ -48,6 +48,14 @@ expect response proof: approved
 expect title video
 expect reviewed-expanded no
 snap 05-after-approve
+
+# A long message shows one line until m expands it. m folds it again.
+expect message-expanded no
+key m
+expect message-expanded yes
+snap 05b-message-expanded
+key m
+expect message-expanded no
 
 # , and . step a video one frame, space plays and pauses, r requests changes.
 # The controls sit below the video and count frames.

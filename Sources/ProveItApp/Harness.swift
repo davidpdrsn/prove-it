@@ -24,6 +24,7 @@ import SwiftUI
 ///     expect editing yes|no whether a text field has the keyboard
 ///     expect reviewed-expanded yes|no
 ///     expect help yes|no
+///     expect message-expanded yes|no
 ///     expect playing yes|no
 ///     expect frame <n> / <count>
 ///     expect item-comment <text>
@@ -365,6 +366,8 @@ private struct Runner {
             actual = yesNo(model.reviewedExpanded)
         case "help":
             actual = yesNo(model.showsHelp)
+        case "message-expanded":
+            actual = entry.map { yesNo(model.draft(for: $0).messageExpanded) } ?? "-"
         case "playing":
             actual = yesNo(model.activePlayback?.isPlaying ?? false)
         case "frame":

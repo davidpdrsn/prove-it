@@ -22,6 +22,9 @@ struct ReviewDraft: Equatable {
     var itemIndex: Int
     var itemComments: [String]
     var comment: String
+    /// The agent's message shows one line until the reviewer expands it, so
+    /// a long message doesn't shrink the item.
+    var messageExpanded = false
 }
 
 /// Asks the text viewer to scroll by a number of lines.
@@ -160,6 +163,14 @@ final class InboxModel {
             return
         }
         selection = ids[min(max(index + offset, 0), ids.count - 1)]
+    }
+
+    /// Expands or collapses the selected review's message. Returns false
+    /// when the review has no message.
+    func toggleMessage() -> Bool {
+        guard let entry = selectedEntry, entry.request.message?.isEmpty == false else { return false }
+        updateDraft(for: entry) { $0.messageExpanded.toggle() }
+        return true
     }
 
     func selectItem(offset: Int) {

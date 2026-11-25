@@ -41,6 +41,7 @@ The app works from the keyboard with single keys, vim style. Press `?` in the ap
 | `r` | Request changes |
 | `x` | Reject, or reject all suggestions |
 | `i` / `o` | Comment on the item / write the overall comment. `esc` stops typing |
+| `m` | Show or hide the full message. It starts as one line |
 | `z` | Fold or unfold Reviewed. It starts folded |
 | `space`, `,` and `.` | Play or pause a video, step one frame back or forward |
 | `s` | Show an SVG's source or rendering |
