@@ -101,15 +101,21 @@ struct RequestDetailView: View {
                 HStack(spacing: 6) {
                     ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                         let isChoice = entry.response?.status == .chosen && entry.response?.choice == index
+                        let isOnScreen = index == itemIndex
                         Button { model.selectItem(index: index) } label: {
-                            Label(
-                                isSuggestions ? "Option \(index + 1): \(item.name)" : "\(index + 1). \(item.name)",
-                                systemImage: isChoice ? "checkmark.circle.fill" : item.kind.systemImage
-                            )
+                            Label {
+                                Text(isSuggestions ? "Option \(index + 1): \(item.name)" : "\(index + 1). \(item.name)")
+                            } icon: {
+                                if isChoice {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(isOnScreen ? .white : .green)
+                                } else {
+                                    Image(systemName: item.kind.systemImage)
+                                }
+                            }
                             .lineLimit(1)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(index == itemIndex ? .accentColor : (isChoice ? .green : nil))
+                        .modifier(ItemTabStyle(isOnScreen: isOnScreen, isChoice: isChoice))
                         .modifier(NumberShortcut(index: index))
                         .overlay(alignment: .topTrailing) {
                             if !model.draft(for: entry).itemComments[index].isEmpty {
@@ -191,27 +197,30 @@ struct RequestDetailView: View {
             }
     }
 
-    @ViewBuilder
     private var buttons: some View {
-        if isSuggestions {
-            Button("Reject All", role: .destructive) { model.respond(to: entry, status: .rejected) }
-                .keyboardShortcut(.delete, modifiers: [.command, .shift])
-                .help("x or ⇧⌘⌫")
-            Button("Choose Option \(itemIndex + 1)") { model.respond(to: entry, status: .chosen) }
-                .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.borderedProminent)
-                .help("a or ⌘↩ chooses the option on screen")
+        ForEach(model.responseActions(for: entry)) { action in
+            let button = Button(action.title, role: action.status == .rejected ? .destructive : nil) {
+                model.respond(to: entry, status: action.status)
+            }
+            .help(action.help)
+            if action.isPrimary {
+                button.buttonStyle(.borderedProminent)
+            } else {
+                button
+            }
+        }
+    }
+}
+
+private struct ItemTabStyle: ViewModifier {
+    let isOnScreen: Bool
+    let isChoice: Bool
+
+    func body(content: Content) -> some View {
+        if isOnScreen {
+            content.buttonStyle(.borderedProminent).tint(isChoice ? .green : .accentColor)
         } else {
-            Button("Reject", role: .destructive) { model.respond(to: entry, status: .rejected) }
-                .keyboardShortcut(.delete, modifiers: [.command, .shift])
-                .help("x or ⇧⌘⌫")
-            Button("Request Changes") { model.respond(to: entry, status: .changesRequested) }
-                .keyboardShortcut(.return, modifiers: [.command, .shift])
-                .help("r or ⇧⌘↩")
-            Button("Approve") { model.respond(to: entry, status: .approved) }
-                .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.borderedProminent)
-                .help("a or ⌘↩")
+            content.buttonStyle(.bordered)
         }
     }
 }

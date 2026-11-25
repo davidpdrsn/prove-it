@@ -81,12 +81,22 @@ snap 08-all-reviewed
 key z
 expect reviewed-expanded yes
 snap 09-reviewed-unfolded
+
+# A reviewed suggestion marks the chosen option. The tab of the item on
+# screen stands out from the others.
+key j j
+expect title suggestions
+expect item 2
+snap 10-chosen-on-screen
+key 1
+expect item 1
+snap 11-chosen-off-screen
 key z
 expect reviewed-expanded no
 
 # ? shows the shortcuts, esc closes them.
 key ?
 expect help yes
-snap 10-help
+snap 12-help
 key esc
 expect help no

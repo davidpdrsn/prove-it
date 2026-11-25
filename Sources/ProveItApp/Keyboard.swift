@@ -71,14 +71,18 @@ extension InboxModel {
         }
         guard key.modifiers.isDisjoint(with: [.command, .control, .option]) else { return false }
 
+        if let entry = selectedEntry,
+           let action = responseActions(for: entry).first(where: { $0.key == key.characters })
+        {
+            respond(to: entry, status: action.status)
+            return true
+        }
+
         switch key.characters {
         case "j": selectAdjacent(offset: 1)
         case "k": selectAdjacent(offset: -1)
         case "h": selectItem(offset: -1)
         case "l": selectItem(offset: 1)
-        case "a": respondToSelection(.approved)
-        case "r": respondToSelection(.changesRequested)
-        case "x": respondToSelection(.rejected)
         case "i": startEditing(.item)
         case "o": startEditing(.overall)
         case "z": reviewedExpanded.toggle()
@@ -100,11 +104,6 @@ extension InboxModel {
     /// True while a text field in `window` has the keyboard.
     static func isEditingText(in window: NSWindow) -> Bool {
         (window.firstResponder as? NSTextView)?.isEditable == true
-    }
-
-    private func respondToSelection(_ status: ReviewStatus) {
-        guard let entry = selectedEntry else { return }
-        respond(to: entry, status: status)
     }
 
     private func startEditing(_ field: CommentField) {

@@ -176,16 +176,10 @@ final class InboxModel {
     // MARK: - Responding
 
     /// Writes the response and moves on to the next pending review, or clears
-    /// the selection when none are left. For suggestions, `approved` means
-    /// choosing the item on screen.
+    /// the selection when none are left. `status` comes from one of
+    /// `responseActions(for: entry)`. `chosen` chooses the item on screen.
     func respond(to entry: InboxEntry, status: ReviewStatus) {
         guard entry.isPending else { return }
-        let isSuggestions = entry.request.mode == .suggestions
-        var status = status
-        if isSuggestions, status == .approved { status = .chosen }
-        if isSuggestions, status == .changesRequested { return }
-        if !isSuggestions, status == .chosen { return }
-
         let draft = draft(for: entry)
         let response = inbox.makeResponse(
             for: entry.request,

@@ -40,6 +40,7 @@ struct ProveItApp: App {
                     NSWorkspace.shared.activateFileViewerSelecting([model.inbox.inboxDirectory])
                 }
             }
+            ReviewCommands(model: model)
         }
     }
 }
