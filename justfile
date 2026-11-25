@@ -38,10 +38,10 @@ test:
     fi
     {{ swift }} test "${flags[@]}"
 
-# Render Resources/AppIcon.png from scripts/render-icon.py with the flake's Blender
+# Render Resources/AppIcon.png from Resources/AppIcon.svg with the flake's resvg
 icon:
-    blender="$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#blender)/bin/blender"; \
-      "$blender" --background --factory-startup --python scripts/render-icon.py
+    resvg="$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#resvg)/bin/resvg"; \
+      "$resvg" Resources/AppIcon.svg Resources/AppIcon.png
 
 # Run the app without bundling it
 run:

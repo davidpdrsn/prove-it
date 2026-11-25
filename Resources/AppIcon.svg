@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<radialGradient id="porcelain" gradientUnits="userSpaceOnUse" cx="320" cy="136" r="1000"><stop offset="0" stop-color="#fff8e7"/><stop offset="0.45" stop-color="#f4e8cc"/><stop offset="0.76" stop-color="#ddcdb7"/><stop offset="1" stop-color="#b7a8a2"/></radialGradient>
+<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="420" y1="130" x2="601" y2="924"><stop offset="0" stop-color="#fffbed"/><stop offset="0.6" stop-color="#f1e9d7"/><stop offset="1" stop-color="#a89f90"/></linearGradient>
+<linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="248" y1="225" x2="659" y2="759"><stop offset="0" stop-color="#405669"/><stop offset="0.33" stop-color="#243949"/><stop offset="0.65" stop-color="#172938"/><stop offset="1" stop-color="#121c27"/></linearGradient>
+<linearGradient id="vermilion" gradientUnits="userSpaceOnUse" x1="308" y1="377" x2="624" y2="726"><stop offset="0" stop-color="#ff533c"/><stop offset="0.35" stop-color="#f13d27"/><stop offset="0.72" stop-color="#e72929"/><stop offset="1" stop-color="#be1933"/></linearGradient>
+<linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="518" y1="473" x2="833" y2="820"><stop offset="0" stop-color="#586972"/><stop offset="0.1" stop-color="#edf5eb"/><stop offset="0.2" stop-color="#d7e0da"/><stop offset="0.36" stop-color="#7f9498"/><stop offset="0.46" stop-color="#415564"/><stop offset="0.55" stop-color="#4c606c"/><stop offset="0.69" stop-color="#fffcdf"/><stop offset="0.77" stop-color="#cedcd6"/><stop offset="0.88" stop-color="#71848a"/><stop offset="1" stop-color="#344957"/></linearGradient>
+<linearGradient id="inner" gradientUnits="userSpaceOnUse" x1="602" y1="485" x2="776" y2="810"><stop offset="0" stop-color="#344452"/><stop offset="0.27" stop-color="#73848c"/><stop offset="0.48" stop-color="#3f535e"/><stop offset="0.7" stop-color="#b8ced1"/><stop offset="0.88" stop-color="#e1f2ee"/><stop offset="1" stop-color="#f8f8e5"/></linearGradient>
+<radialGradient id="optics" gradientUnits="userSpaceOnUse" cx="568" cy="500" r="390"><stop offset="0" stop-color="#f6f9dd"/><stop offset="0.45" stop-color="#e4ece3"/><stop offset="0.8" stop-color="#b4d6d5"/><stop offset="1" stop-color="#91b4bb"/></radialGradient>
+<filter id="bisque" x="0" y="0" width="1" height="1">
+  <feTurbulence type="fractalNoise" baseFrequency=".51" numOctaves="2" seed="12"/>
+  <feColorMatrix type="saturate" values="0"/>
+  <feComposite in2="SourceGraphic" operator="in"/>
+</filter>
+<filter id="shadow" x="-50%" y="-50%" width="200%" height="210%"><feGaussianBlur stdDeviation="10"/></filter>
+<filter id="relief" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="2.4" result="height"/>
+  <feSpecularLighting in="height" surfaceScale="4" specularConstant=".27" specularExponent="17" lighting-color="#fcfff6" result="light"><feDistantLight azimuth="232" elevation="43"/></feSpecularLighting>
+  <feComposite in="light" in2="SourceAlpha" operator="in" result="edgeLight"/>
+  <feComposite in="SourceGraphic" in2="edgeLight" operator="arithmetic" k2="1" k3="1"/>
+</filter>
+<radialGradient id="crown" cx="45%" cy="41%" r="60%"><stop stop-color="#f8ffff" stop-opacity=".03"/><stop offset=".73" stop-color="#9fd3de" stop-opacity=".03"/><stop offset=".91" stop-color="#5a96a9" stop-opacity=".2"/><stop offset=".98" stop-color="#314a66" stop-opacity=".48"/><stop offset="1" stop-color="#d8fff3" stop-opacity=".65"/></radialGradient>
+<linearGradient id="reflection" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#fff" stop-opacity=".61"/><stop offset=".58" stop-color="#f7fffc" stop-opacity=".17"/><stop offset="1" stop-color="#e5fcff" stop-opacity="0"/></linearGradient>
+<clipPath id="glass"><circle cx="685" cy="655" r="174"/></clipPath>
+<path id="tile" d="M512 100 C708 100 794 100 853 159 C924 230 924 325 924 512 C924 698 924 794 854 864 C794 924 706 924 512 924 C318 924 230 924 170 864 C100 794 100 698 100 512 C100 326 100 230 170 160 C230 100 316 100 512 100Z"/>
+<g id="ridges" transform="rotate(10 477 500)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" fill="none">
+<path d="M 260 286 C 309 226 385 201 474 208 C 586 210 684 270 733 369" stroke="url(#ink)"/>
+<path d="M 207 559 C 228 531 237 478 245 445 M 269 376 C 314 293 393 253 471 262 C 606 268 691 363 689 484 C 689 528 702 552 737 568" stroke="url(#ink)"/>
+<path d="M 225 648 C 295 580 281 493 312 415 C 341 344 401 310 471 319 C 572 331 634 397 632 494 C 631 568 663 604 720 629" stroke="url(#ink)"/>
+<path d="M 270 710 C 356 619 328 529 363 440 C 386 383 425 365 471 377 C 544 391 577 436 575 506 C 572 597 614 648 672 674 M 579 555 C 583 616 570 658 596 693" stroke="url(#vermilion)"/>
+<path d="M 326 748 C 407 651 385 551 412 468 C 429 416 483 419 507 459 C 536 507 499 558 493 610 C 483 687 468 731 422 784" stroke="url(#ink)"/>
+<path d="M 465 491 C 467 523 448 547 444 594" stroke="url(#ink)"/>
+<path d="M 530 693 C 526 726 512 764 493 789" stroke="url(#ink)"/>
+</g>
+<g id="enamel"><use xlink:href="#ridges" transform="translate(0 2.2)"/><use xlink:href="#ridges" filter="url(#relief)"/></g>
+</defs>
+<use xlink:href="#tile" fill="#312735" opacity=".28" transform="translate(0 14)" filter="url(#shadow)"/>
+<use xlink:href="#tile" fill="url(#porcelain)" stroke="url(#edge)" stroke-width="3"/>
+<use xlink:href="#tile" filter="url(#bisque)" opacity=".048"/>
+<use xlink:href="#enamel" />
+<g transform="translate(-18 4)">
+<circle cx="688" cy="673" r="196" fill="#17232d" opacity=".46" filter="url(#shadow)"/>
+<circle cx="685" cy="655" r="197" fill="url(#inner)" transform="translate(0 5)"/>
+<circle cx="685" cy="655" r="197" fill="url(#rim)" stroke="url(#inner)" stroke-width="1.3"/>
+<circle cx="685" cy="655" r="181" fill="url(#inner)" />
+<g clip-path="url(#glass)">
+<circle cx="685" cy="655" r="175" fill="url(#optics)" />
+<g transform="translate(685 655) scale(1.66) translate(-617 -645)"><use xlink:href="#enamel" /></g>
+<circle cx="685" cy="655" r="174" fill="url(#crown)" />
+<path d="M501 622 Q565 458 736 495 C767 500 796 512 811 531 C749 523 722 540 687 559 C621 595 570 593 501 622Z" fill="url(#reflection)"/>
+<path d="M738 809 C780 795 820 760 838 716" stroke="#eefff6" stroke-width="4" stroke-linecap="round" fill="none" opacity=".56"/>
+</g>
+</g>
+</svg>
