@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import Observation
 import ProveItCore
 
@@ -55,8 +54,8 @@ final class InboxModel {
 
     private(set) var drafts: [String: ReviewDraft] = [:]
 
-    /// The player of the video on screen, for keyboard playback control.
-    @ObservationIgnored var activePlayer: AVPlayer?
+    /// The video on screen, for keyboard playback control.
+    @ObservationIgnored var activePlayback: VideoPlayback?
     @ObservationIgnored var keyMonitor: Any?
     @ObservationIgnored private var watcher: DirectoryWatcher?
     @ObservationIgnored private var knownPending: Set<String> = []

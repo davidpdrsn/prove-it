@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import ProveItCore
 import SwiftUI
 
@@ -119,19 +118,14 @@ extension InboxModel {
     }
 
     private func togglePlayback() -> Bool {
-        guard selectedItem?.kind == .video, let player = activePlayer else { return false }
-        if player.timeControlStatus == .paused {
-            player.play()
-        } else {
-            player.pause()
-        }
+        guard selectedItem?.kind == .video, let playback = activePlayback else { return false }
+        playback.togglePlay()
         return true
     }
 
     private func stepVideo(by frames: Int) -> Bool {
-        guard selectedItem?.kind == .video, let player = activePlayer else { return false }
-        player.pause()
-        player.currentItem?.step(byCount: frames)
+        guard selectedItem?.kind == .video, let playback = activePlayback else { return false }
+        playback.step(by: frames)
         return true
     }
 

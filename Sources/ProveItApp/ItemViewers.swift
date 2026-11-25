@@ -1,4 +1,3 @@
-import AVKit
 import ProveItCore
 import SwiftUI
 
@@ -14,7 +13,7 @@ struct ItemViewer: View {
         case .svg:
             SVGViewer(url: url)
         case .video:
-            VideoViewer(url: url, model: model)
+            VideoViewer(url: url)
         case .text, .code:
             TextViewer(url: url)
         }
@@ -74,57 +73,6 @@ struct SVGViewer: View {
                 ImageViewer(url: url)
             }
         }
-    }
-}
-
-/// AVPlayerView with its frame-step buttons. The model gets the player so
-/// space, `,` and `.` control it from anywhere in the window.
-struct VideoViewer: NSViewRepresentable {
-    let url: URL
-    let model: InboxModel
-
-    @MainActor
-    final class Coordinator {
-        var player: AVPlayer?
-        weak var model: InboxModel?
-
-        func attach(_ player: AVPlayer, to view: AVPlayerView, model: InboxModel) {
-            view.player = player
-            self.player = player
-            self.model = model
-            model.activePlayer = player
-        }
-
-        func detach() {
-            player?.pause()
-            if let model, model.activePlayer === player {
-                model.activePlayer = nil
-            }
-        }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
-        view.controlsStyle = .floating
-        view.showsFrameSteppingButtons = true
-        view.showsFullScreenToggleButton = true
-        context.coordinator.attach(AVPlayer(url: url), to: view, model: model)
-        return view
-    }
-
-    func updateNSView(_ view: AVPlayerView, context: Context) {
-        if (view.player?.currentItem?.asset as? AVURLAsset)?.url != url {
-            context.coordinator.detach()
-            context.coordinator.attach(AVPlayer(url: url), to: view, model: model)
-        }
-    }
-
-    static func dismantleNSView(_: AVPlayerView, coordinator: Coordinator) {
-        coordinator.detach()
     }
 }
 

@@ -49,12 +49,16 @@ expect title video
 expect reviewed-expanded no
 snap 05-after-approve
 
-# space plays and pauses a video, , and . step frames, r requests changes.
+# , and . step a video one frame, space plays and pauses, r requests changes.
+# The controls sit below the video and count frames.
+expect frame 1 / 60
+key . . . ,
+expect frame 3 / 60
+snap 06-video-stepped
 key space
 expect playing yes
 key space
 expect playing no
-key . . ,
 key r
 expect response video: changes_requested
 
@@ -62,7 +66,7 @@ expect response video: changes_requested
 expect title suggestions
 key 2
 expect item 2
-snap 06-suggestions
+snap 07-suggestions
 key a
 expect response suggestions: chosen 1
 
@@ -71,18 +75,18 @@ expect title reject
 key x
 expect response reject: rejected
 expect title -
-snap 07-all-reviewed
+snap 08-all-reviewed
 
 # z unfolds Reviewed so j and k reach reviewed requests, z folds it again.
 key z
 expect reviewed-expanded yes
-snap 08-reviewed-unfolded
+snap 09-reviewed-unfolded
 key z
 expect reviewed-expanded no
 
 # ? shows the shortcuts, esc closes them.
 key ?
 expect help yes
-snap 09-help
+snap 10-help
 key esc
 expect help no

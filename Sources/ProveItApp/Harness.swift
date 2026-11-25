@@ -1,4 +1,5 @@
 import AppKit
+import AVKit
 import ProveItCore
 import SwiftUI
 
@@ -24,6 +25,7 @@ import SwiftUI
 ///     expect reviewed-expanded yes|no
 ///     expect help yes|no
 ///     expect playing yes|no
+///     expect frame <n> / <count>
 ///     expect item-comment <text>
 ///     expect comment <text>
 ///     expect response <title>: <status> [choice]
@@ -158,6 +160,11 @@ private func ensureNothingOnScreen() {
 }
 
 @MainActor
+private final class FrameResult {
+    var image: CGImage?
+}
+
+@MainActor
 private struct Runner {
     let model: InboxModel
     let window: NSWindow
@@ -264,6 +271,12 @@ private struct Runner {
             cg.scaleBy(x: 1, y: -1)
         }
         layer.render(in: cg)
+        // Rendering layers leaves video black. Draw each player's current frame.
+        for playerView in subviews(of: view, ofType: AVPlayerView.self) {
+            if let player = playerView.player, let frame = currentFrame(of: player) {
+                cg.draw(frame, in: playerView.convert(playerView.videoBounds, to: view))
+            }
+        }
         // The window server draws Liquid Glass and what's inside it, such as
         // the sidebar. Draw the sidebar's outline view in place instead.
         if #available(macOS 26, *) {
@@ -297,6 +310,24 @@ private struct Runner {
         if let image = rep.cgImage {
             cg.draw(image, in: outline.convert(visible, to: root))
         }
+    }
+
+    /// Decodes the frame `player` shows, waiting up to a second.
+    private func currentFrame(of player: AVPlayer) -> CGImage? {
+        guard let asset = player.currentItem?.asset else { return nil }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let result = FrameResult()
+        generator.generateCGImageAsynchronously(for: player.currentTime()) { image, _, _ in
+            DispatchQueue.main.async { result.image = image }
+        }
+        let deadline = Date().addingTimeInterval(1)
+        while result.image == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        return result.image
     }
 
     private func subviews<T: NSView>(of view: NSView, ofType _: T.Type) -> [T] {
@@ -335,7 +366,12 @@ private struct Runner {
         case "help":
             actual = yesNo(model.showsHelp)
         case "playing":
-            actual = yesNo(model.activePlayer.map { $0.timeControlStatus != .paused } ?? false)
+            actual = yesNo(model.activePlayback?.isPlaying ?? false)
+        case "frame":
+            let playback = model.activePlayback
+            let timing = playback?.timing
+            let frame = playback.flatMap { timing?.frame(at: $0.currentTime) }
+            actual = frame.map { "\($0) / \(timing?.frameCount ?? 0)" } ?? "-"
         case "item-comment":
             actual = entry.map { model.draft(for: $0).itemComments[model.draft(for: $0).itemIndex] } ?? "-"
         case "comment":
