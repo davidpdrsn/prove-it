@@ -11,13 +11,19 @@ lsregister := "/System/Library/Frameworks/CoreServices.framework/Frameworks/Laun
 
 # Always use the system Swift toolchain, also inside `nix develop`.
 swift := "env -u SDKROOT -u DEVELOPER_DIR /usr/bin/xcrun swift"
+# SwiftPM links through swiftc, which passes the SDK to clang as --sysroot.
+# Clang reads the SDK version only from -isysroot or SDKROOT, so without this
+# the binary records the deployment target, macOS 14, as its SDK version.
+# AppKit then draws the window in the macOS 14 style, with black lines under
+# the toolbar and between the sidebar and the detail.
+sdk_flags := "-Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc " + `env -u SDKROOT -u DEVELOPER_DIR /usr/bin/xcrun --show-sdk-path`
 
 default:
     @just --list
 
 # Build the CLI and the app in release mode
 build:
-    {{ swift }} build -c release
+    {{ swift }} build -c release {{ sdk_flags }}
 
 # Run the tests
 test:
@@ -45,7 +51,7 @@ icon:
 
 # Run the app without bundling it
 run:
-    {{ swift }} run ProveIt
+    {{ swift }} run {{ sdk_flags }} ProveIt
 
 # Run the CLI, for example `just cli send shot.png`
 cli *args:

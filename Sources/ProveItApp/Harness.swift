@@ -7,8 +7,9 @@ import SwiftUI
 ///
 ///     PROVE_IT_HOME=<scratch> ProveIt --harness <script> --out <dir>
 ///
-/// The process never becomes the active app and its window is far off
-/// screen, so it can't take the keyboard or show anything to the user. Key
+/// The process never becomes the active app and its window is transparent,
+/// far off screen and below the desktop wallpaper, so it can't take the
+/// keyboard or show anything to the user. Key
 /// presses go to the same handler as real ones. Snapshots are rendered from
 /// the view hierarchy, not captured from the screen.
 ///
@@ -64,10 +65,13 @@ enum Harness {
         // Snapshots draw the sidebar without its glass. Its text is only
         // legible in the light appearance.
         window.appearance = NSAppearance(named: .aqua)
-        // Never ordered front, so the window server never shows it. Transparent
-        // and far off screen in case anything orders it in anyway.
+        // Transparent, far off screen and below the desktop wallpaper, so the
+        // user never sees it. It has to be ordered in all the same: SwiftUI
+        // built with the macOS 26 SDK or newer ignores drags in a window that
+        // isn't.
         window.alphaValue = 0
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+        window.orderInBelowDesktop()
         // Do what activating the app does: the window becomes key and the
         // first text field that accepts the keyboard gets it.
         window.becomeKey()
@@ -119,6 +123,13 @@ private final class HarnessWindow: NSWindow {
     override func makeKeyAndOrderFront(_: Any?) {}
     override func orderFrontRegardless() {}
 
+    /// Orders the window in below the desktop wallpaper, the only place the
+    /// harness lets it go.
+    func orderInBelowDesktop() {
+        level = belowDesktop
+        super.orderFrontRegardless()
+    }
+
     // Hold sheets instead of showing them. Snapshots render them separately.
     private var heldSheet: NSWindow?
 
@@ -154,12 +165,20 @@ private func focusFirstTextField(in window: NSWindow) {
     }
 }
 
-/// Exits if any harness window reached the screen, so a bug in the harness
-/// can't leave a window in front of the user.
+/// The window level just below the desktop wallpaper, which covers anything
+/// there.
+private let belowDesktop = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+
+/// Exits if any harness window reached the screen above the desktop
+/// wallpaper, so a bug in the harness can't leave a window in front of the
+/// user.
 @MainActor
 private func ensureNothingOnScreen() {
     let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-    let ours = windows.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == getpid() }
+    let ours = windows.filter {
+        ($0[kCGWindowOwnerPID as String] as? Int32) == getpid()
+            && ($0[kCGWindowLayer as String] as? Int ?? 0) > belowDesktop.rawValue
+    }
     guard ours.isEmpty else {
         NSApp.windows.forEach { $0.orderOut(nil) }
         Harness.fail("a window appeared on screen, stopping")
@@ -268,12 +287,7 @@ private struct Runner {
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                 pressure: type == .leftMouseUp ? 0 : 1
             ) {
-                let target = window.contentView?.superview?.hitTest(path[0])
-                switch type {
-                case .leftMouseDown: target?.mouseDown(with: event)
-                case .leftMouseUp: target?.mouseUp(with: event)
-                default: target?.mouseDragged(with: event)
-                }
+                window.sendEvent(event)
             }
             Harness.spin(0.01)
         }
